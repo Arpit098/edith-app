@@ -2,7 +2,7 @@
 // from edith: GET /v1/app/latest → download (SHA-256 checked natively) → Android's installer.
 
 import { backoffDelay, sleep as wait, type Backoff } from '../../common/backoff';
-import { isRetryable, type Api, type AppRelease } from '../../core/api';
+import { isRetryable, UPDATE_CHANNELS, type Api, type AppRelease, type UpdateChannel } from '../../core/api';
 import type { EventBus } from '../../core/events';
 import type { AppInstaller, AppVisibility, InstallStatus, KeyValueStore, OtaInfo, OtaUpdates, Transport } from '../../core/ports';
 import { createStore, type Store } from '../../core/store';
@@ -11,9 +11,10 @@ export const AUTO_CHECK_EVERY_S = 6 * 3600; // automatic checks on connect, at m
 export const FOREGROUND_CHECK_S = 3600; // back in the foreground: check if the last check is older than this
 export const OPENED_CHECK_S = 60; // Settings → Updates opened (e.g. from the push): check unless just checked
 export const SEEN_KEY = 'app-update.seen'; // the last update the banner (or Settings → Updates) showed
+export const CHANNEL_KEY = 'app-update.channel'; // the update channel Arpit picked (main or beta)
 export const DOWNLOAD_ATTEMPTS = 3; // a failed download resumes from where it stopped
 const DOWNLOAD_BACKOFF: Backoff = { baseMs: 2000, maxMs: 15_000 };
-const CHANNEL = 'main';
+const CHANNEL_WAIT_MS = 2000; // the longest a check waits for the saved channel
 
 export type Phase = 'idle' | 'needs-permission' | 'downloading' | 'installing' | 'failed';
 
@@ -33,6 +34,7 @@ export interface AppUpdateState {
   seen: string | null; // bannerKey() of the last update Arpit saw (banner dismissed, or Updates opened)
   seenLoaded: boolean; // `seen` read from the phone: no banner before, so a seen one never flashes
   restarting: boolean; // "Restart to update": downloading the code update, then reloading
+  channel: UpdateChannel; // where updates come from: main's builds or beta's (contracts/app-updates.md §8)
 }
 
 export interface UpdateBanner {
@@ -110,6 +112,9 @@ export interface AppUpdateModel {
   markSeen(): void;
   /** Settings → Updates is open: what it shows counts as seen; checks unless it just did. */
   opened(): void;
+  /** Take updates from main or beta from now on (saved), and check that channel right away. An
+   *  older build than the installed one is never offered, so going back waits for a newer build. */
+  setChannel(channel: UpdateChannel): Promise<void>;
   dispose(): void;
 }
 
@@ -146,12 +151,39 @@ export function createAppUpdateModel(deps: AppUpdateDeps): AppUpdateModel {
     seen: null,
     seenLoaded: !deps.data,
     restarting: false,
+    channel: 'main',
   });
   if (deps.data) {
     deps.data.get(SEEN_KEY).then(
       (seen) => store.set((s) => ({ ...s, seen: s.seen ?? seen, seenLoaded: true })),
       () => store.set((s) => ({ ...s, seenLoaded: true })),
     );
+  }
+  // The saved channel, read before the first check (so a beta phone never asks main first). A
+  // storage that never answers can't hold updates up: after CHANNEL_WAIT_MS it goes on with main.
+  const loaded: Promise<void> = deps.data
+    ? deps.data.get(CHANNEL_KEY).then(
+        (saved) => {
+          const c = UPDATE_CHANNELS.find((x) => x === saved);
+          if (c) store.set((s) => ({ ...s, channel: c }));
+        },
+        () => {},
+      )
+    : Promise.resolve();
+  const channelLoaded = () =>
+    new Promise<void>((done) => {
+      const timer = setTimeout(done, CHANNEL_WAIT_MS);
+      void loaded.then(() => {
+        clearTimeout(timer);
+        done();
+      });
+    });
+
+  /** The token and the channel for expo-updates' manifest and asset requests (contract §1). */
+  function otaHeaders() {
+    if (!ota) return;
+    const auth = transport.authorized('/v1/updates/manifest');
+    if (auth) ota.setRequestHeaders({ ...auth.headers, 'expo-channel-name': store.get().channel });
   }
   let notifiedFor = 0; // the versionCode we already told Arpit about
 
@@ -171,9 +203,11 @@ export function createAppUpdateModel(deps: AppUpdateDeps): AppUpdateModel {
 
   async function checkOnce(manual: boolean) {
     store.set((s) => ({ ...s, checking: true, error: null }));
+    await channelLoaded();
+    const channel = store.get().channel;
     const problems: string[] = [];
     const [latest, otaId] = await Promise.all([
-      api.appLatest().catch((e: unknown) => {
+      api.appLatest(channel).catch((e: unknown) => {
         problems.push(`App: ${message(e)}`);
         return store.get().latest; // keep what we knew
       }),
@@ -186,6 +220,12 @@ export function createAppUpdateModel(deps: AppUpdateDeps): AppUpdateModel {
           })
         : Promise.resolve(null),
     ]);
+    if (store.get().channel !== channel) {
+      // The channel changed while this check ran: its answer is the old channel's.
+      store.set((s) => ({ ...s, checking: false }));
+      recheck = true;
+      return;
+    }
     store.set((s) => ({
       ...s,
       latest,
@@ -239,10 +279,7 @@ export function createAppUpdateModel(deps: AppUpdateDeps): AppUpdateModel {
     bus.on(
       'app.connected',
       () => {
-        if (ota) {
-          const auth = transport.authorized('/v1/updates/manifest');
-          if (auth) ota.setRequestHeaders({ ...auth.headers, 'expo-channel-name': CHANNEL });
-        }
+        void channelLoaded().then(otaHeaders);
         const last = store.get().checkedAt;
         if (last === null || now() - last >= AUTO_CHECK_EVERY_S) void check(false);
       },
@@ -317,6 +354,15 @@ export function createAppUpdateModel(deps: AppUpdateDeps): AppUpdateModel {
       }
     },
     markSeen,
+    async setChannel(channel) {
+      await channelLoaded();
+      if (store.get().channel === channel) return;
+      // What was found on the other channel isn't offered here: forget it until this check answers.
+      store.set((s) => ({ ...s, channel, latest: null, error: null }));
+      deps.data?.set(CHANNEL_KEY, channel).catch(() => {});
+      otaHeaders();
+      await check(true);
+    },
     opened() {
       markSeen();
       if (stale(OPENED_CHECK_S)) void check(false).then(markSeen);

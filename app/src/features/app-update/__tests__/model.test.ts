@@ -2,7 +2,7 @@ import { ApiError } from '../../../core/api';
 import { localEvent } from '../../../core/events';
 import type { AppInstaller, AppVisibility, InstallStatus, OtaInfo, OtaUpdates } from '../../../core/ports';
 import { ev, fakeContext, flush, MemoryStorage } from '../../../testing/fakes';
-import { apkAvailable, AUTO_CHECK_EVERY_S, createAppUpdateModel, FOREGROUND_CHECK_S, SEEN_KEY, updateBanner } from '../model';
+import { apkAvailable, AUTO_CHECK_EVERY_S, CHANNEL_KEY, createAppUpdateModel, FOREGROUND_CHECK_S, SEEN_KEY, updateBanner } from '../model';
 
 const SHA = 'a'.repeat(64);
 const LATEST = {
@@ -263,7 +263,8 @@ describe('app update model', () => {
 
   it('offers a downloaded code update first, and hides the banner until the seen one is read', async () => {
     let release: (v: string | null) => void = () => {};
-    const data = Object.assign(new MemoryStorage(), { get: () => new Promise<string | null>((r) => (release = r)) });
+    // `seen` is slow to read; the saved channel (none) isn't.
+    const data = Object.assign(new MemoryStorage(), { get: (k: string) => (k === SEEN_KEY ? new Promise<string | null>((r) => (release = r)) : Promise.resolve(null)) });
     const { m, ota } = setup(LATEST, data);
     ota.next = 'u2';
     await m.check();
@@ -347,5 +348,59 @@ describe('app update model', () => {
     for (let i = 0; i < 4; i++) await flush();
     expect(ota.fetches).toBe(2); // the first check, then exactly one more
     expect(m.store.get()).toMatchObject({ checking: false, otaReady: true, otaId: 'u2' });
+  });
+
+  describe('update channel (main or beta)', () => {
+    const BETA = { ...LATEST, versionCode: 1050, versionName: '0.4.0-beta', url: '/v1/app/apk/1050' };
+
+    it('switching asks beta, saves it, gives expo-updates the channel, and offers only beta’s build', async () => {
+      const data = new MemoryStorage();
+      const { ctx, m, ota } = setup(LATEST, data);
+      ctx.transport.on('GET /v1/app/latest?channel=beta', BETA);
+      await m.check();
+      expect(m.store.get().latest?.versionCode).toBe(1043);
+      ctx.bus.publish(localEvent('app.connected', { first: false }));
+      await flush();
+      await m.setChannel('beta');
+      await flush();
+      expect(m.store.get().channel).toBe('beta');
+      expect(m.store.get().latest?.versionCode).toBe(1050);
+      expect(ota.headers).toEqual({ Authorization: 'Bearer tok', 'expo-channel-name': 'beta' });
+      expect(await data.get(CHANNEL_KEY)).toBe('beta');
+      expect(ctx.transport.calls.map((c) => c.path)).toContain('/v1/app/latest?channel=beta');
+    });
+
+    it('a saved beta is read before the first check: main is never asked', async () => {
+      const data = new MemoryStorage();
+      await data.set(CHANNEL_KEY, 'beta');
+      const { ctx, m, ota } = setup(LATEST, data);
+      ctx.transport.on('GET /v1/app/latest?channel=beta', BETA);
+      ctx.bus.publish(localEvent('app.connected', { first: true }));
+      await flush();
+      await flush();
+      expect(m.store.get().channel).toBe('beta');
+      expect(ota.headers?.['expo-channel-name']).toBe('beta');
+      expect(ctx.transport.calls.filter((c) => c.path.startsWith('/v1/app/latest')).map((c) => c.path)).toEqual(['/v1/app/latest?channel=beta']);
+    });
+
+    it('back to main on a newer beta build: main’s older build is not offered (no downgrade)', async () => {
+      const data = new MemoryStorage();
+      await data.set(CHANNEL_KEY, 'beta');
+      const { ctx, m } = setup(LATEST, data);
+      m.store.set((s) => ({ ...s, installed: { versionName: '0.4.0-beta', versionCode: 1050 } })); // beta's build; main's newest is 1043
+      await m.setChannel('main');
+      await flush();
+      expect(m.store.get().latest?.versionCode).toBe(1043);
+      expect(apkAvailable(m.store.get())).toBe(false);
+      expect(ctx.transport.calls.map((c) => c.path)).toContain('/v1/app/latest');
+    });
+
+    it('an unknown saved value is main', async () => {
+      const data = new MemoryStorage();
+      await data.set(CHANNEL_KEY, 'nightly');
+      const { m } = setup(LATEST, data);
+      await m.check();
+      expect(m.store.get().channel).toBe('main');
+    });
   });
 });

@@ -138,6 +138,10 @@ export interface PushConfig {
   token: string;
 }
 
+/** The update channels (contracts/app-updates.md §8): main's builds, or beta's (the beta branch). */
+export type UpdateChannel = 'main' | 'beta';
+export const UPDATE_CHANNELS: readonly UpdateChannel[] = ['main', 'beta'];
+
 /** GET /v1/app/latest (contracts/app-updates.md §3). */
 export interface AppRelease {
   versionName: string;
@@ -542,11 +546,12 @@ export function createApi(t: Transport) {
       return { url: str(r.url), topic: str(r.topic), token: str(r.token) };
     },
 
-    /** The newest APK edith offers, or null when it has none yet (404). */
-    async appLatest(): Promise<AppRelease | null> {
+    /** The newest APK edith offers on an update channel (contracts/app-updates.md §8), or null when it has none yet (404). */
+    async appLatest(channel: UpdateChannel = 'main'): Promise<AppRelease | null> {
       let r: Obj;
       try {
-        r = await t.request<Obj>('GET', '/v1/app/latest');
+        // main without a query, as before channels (an older server answers it the same).
+        r = await t.request<Obj>('GET', channel === 'main' ? '/v1/app/latest' : `/v1/app/latest?channel=${channel}`);
       } catch (e) {
         if (e instanceof ApiError && e.status === 404) return null;
         throw e;

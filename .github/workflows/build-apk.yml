@@ -1,7 +1,8 @@
 # Builds the EDITH Android APK on GitHub's x86 runners (never on edith: ARM64, PLAN.md §5).
 # Expo prebuild + Gradle, no EAS or other paid service.
 #
-# Publishes, per contracts/app-updates.md §2, the artifacts edith collects from successful `main` runs:
+# Publishes, per contracts/app-updates.md §2, the artifacts edith collects from successful `main` and
+# `beta` runs (the two update channels, §8):
 # - `edith-apk`: edith.apk + apk.json (version, versionCode, sha256, runtimeVersion, signing cert);
 # - `edith-ota`: the signed expo-updates bundle (only when the OTA signing key is configured).
 #
@@ -17,7 +18,7 @@ name: build-apk
 # part of the APK or the OTA bundle. Keep the two lists the same.
 on:
   push:
-    branches: [main] # phase branches build through their PR, not twice
+    branches: [main, beta] # the update channels (contracts/app-updates.md §8); other branches build through their PR
     paths:
       - 'app/**'
       - 'wakeword/models/**'
@@ -291,6 +292,7 @@ jobs:
           node scripts/ota.js --dir out/ota --runtime-version "$RUNTIME_VERSION" \
             --key "$key" --cert certs/updates-certificate.pem \
             --base-url "$UPDATES_BASE_URL" --sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" \
+            --channel "$([ "$GITHUB_REF" = refs/heads/beta ] && echo beta || echo main)" \
             --expo-config "$RUNNER_TEMP/expo-config.json" --release-notes out/release-notes.json
           rm -f "$key"
           echo "OTA update \`$(jq -r .id out/ota/update.json)\` for runtime \`$RUNTIME_VERSION\`" >> "$GITHUB_STEP_SUMMARY"

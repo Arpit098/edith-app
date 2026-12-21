@@ -53,14 +53,15 @@ class FakeGitHub:
     def __init__(self):
         self.list, self.artifacts, self.downloads, self.fail = [], {}, [], set()
 
-    def add_run(self, run_id, apk=None, ota=None):
-        self.list.insert(0, {"id": run_id, "sha": f"sha{run_id}", "created": "x"})
+    def add_run(self, run_id, apk=None, ota=None, branch="main"):
+        self.list.insert(0, {"id": run_id, "sha": f"sha{run_id}", "created": "x", "branch": branch})
         for name, files in (("edith-apk", apk), ("edith-ota", ota)):
             if files is not None:
                 self.artifacts[run_id, name] = files
 
-    def runs(self, limit=20):
-        return self.list[:limit]
+    def runs(self, branch=None, limit=20):
+        self.listed = getattr(self, "listed", 0) + 1
+        return [{k: v for k, v in r.items() if k != "branch"} for r in self.list if r["branch"] == (branch or "main")][:limit]
 
     def download(self, run_id, name, dest):
         self.downloads.append((run_id, name))
@@ -195,7 +196,7 @@ class AnnounceTest(unittest.TestCase):
         self.w.collect()
         self.w.collect()
         self.assertEqual(self.w.announced, [{
-            "kind": "ota", "id": "u2", "versionName": None, "versionCode": None, "runtimeVersion": "rt1", "sha": "abc",
+            "kind": "ota", "id": "u2", "channel": "main", "versionName": None, "versionCode": None, "runtimeVersion": "rt1", "sha": "abc",
             "summary": "New: Photos in chat · New: Dark mode · Fix: Messages no longer vanish"}])
 
     def test_known_updates_are_not_announced_after_a_restart(self):
@@ -302,6 +303,66 @@ class AnnounceTest(unittest.TestCase):
         self.w.gh.add_run(103, ota=ota_artifact(103, "u3", created=1793280200))
         self.w.collect()
         self.assertEqual([a["id"] for a in self.w.announced], ["u3"])
+
+
+class ChannelsTest(unittest.TestCase):
+    """main and beta (contracts/app-updates.md §8): builds from each branch, offered by the phone's channel."""
+
+    def setUp(self):
+        self.w = World(self)
+        self.w.gh.add_run(101, apk=apk_artifact(101, 1101), ota=ota_artifact(101, "m1"))
+        self.w.gh.add_run(102, apk=apk_artifact(102, 1102, runtime="rtb"), ota=ota_artifact(102, "b1", runtime="rtb"), branch="beta")
+        self.w.gh.add_run(103, apk=apk_artifact(103, 1103), branch="feature-x")  # not a channel's branch: never collected
+        self.w.collect()
+
+    def latest(self, channel=None):
+        q = {"channel": channel} if channel else {}
+        return self.w.registry.routes["GET", "/v1/app/latest"].handler({"params": {}, "headers": {}, "query": q})
+
+    def test_each_channel_offers_its_own_builds(self):
+        self.assertEqual((self.latest()["versionCode"], self.latest()["channel"]), (1101, "main"))
+        self.assertEqual((self.latest("beta")["versionCode"], self.latest("beta")["channel"]), (1102, "beta"))
+        self.assertEqual(self.latest("main")["versionCode"], 1101)
+        self.assertNotIn((103, "edith-apk"), self.w.gh.downloads)
+        with self.assertRaises(app_updates.ApiError) as cm:
+            self.latest("nightly")
+        self.assertEqual(cm.exception.status, 400)
+        # Either channel's APK file is served (the phone downloads what latest named).
+        self.assertEqual(self.w.route("/v1/app/apk/{versionCode}", {"versionCode": "1102"}).status, 200)
+
+    def test_code_updates_follow_the_channel_header(self):
+        def manifest(channel, runtime):
+            return self.w.route("/v1/updates/manifest", headers={"expo-runtime-version": runtime, "expo-channel-name": channel})
+        self.assertEqual(manifest("beta", "rtb").status, 200)
+        self.assertEqual(manifest("main", "rtb").status, 204)  # main has no update for the beta runtime
+        self.assertEqual(manifest("main", "rt1").status, 200)
+        self.assertEqual(manifest("beta", "rt1").status, 204)
+
+    def test_announcements_follow_the_phone_channel_and_survive_a_restart(self):
+        self.latest("beta")  # the phone switched to beta
+        self.w.collect()     # beta's first look: what is there is the baseline
+        self.w.gh.add_run(104, apk=apk_artifact(104, 1104))                                   # main: not announced
+        self.w.gh.add_run(105, apk=apk_artifact(105, 1105, runtime="rtb2"), branch="beta")    # beta: announced
+        self.w.collect()
+        self.assertEqual([(a["kind"], a["id"], a["channel"]) for a in self.w.announced], [("apk", "1105", "beta")])
+        self.w.restart()
+        self.w.gh.add_run(106, apk=apk_artifact(106, 1106, runtime="rtb3"), branch="beta")
+        self.w.collect()
+        self.assertEqual([a["id"] for a in self.w.announced], ["1105", "1106"])
+        index = json.loads((self.w.root / "index.json").read_text())
+        self.assertEqual(index["announced"]["apk"], 1101)        # main's record untouched while on beta
+        self.assertEqual(index["announced_beta"]["apk"], 1106)
+        # Back on main: main's newer build (1104) is news there.
+        self.latest("main")
+        self.w.collect()
+        self.assertEqual([a["id"] for a in self.w.announced][-1], "1104")
+
+    def test_pruning_keeps_each_channel(self):
+        for i in range(6):  # six newer main builds would have pushed beta's one out
+            self.w.gh.add_run(110 + i, apk=apk_artifact(110 + i, 1110 + i))
+        self.w.collect()
+        self.assertEqual(self.latest("beta")["versionCode"], 1102)
+        self.assertEqual(len([a for a in os.listdir(self.w.root / "apks")]), 6)  # 5 main + 1 beta
 
 
 class RoutesTest(unittest.TestCase):
