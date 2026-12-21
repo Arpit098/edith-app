@@ -68,10 +68,11 @@ describe('settings summaries', () => {
   });
 
   it('Updates', () => {
-    const base: AppUpdateState = { installed: { versionName: '1.0', versionCode: 1090 }, ota: null, latest: null, checkedAt: null, checking: false, error: null, otaReady: false, otaId: null, phase: 'idle', received: 0, total: 0, message: null, seen: null, seenLoaded: true, restarting: false };
+    const base: AppUpdateState = { installed: { versionName: '1.0', versionCode: 1090 }, ota: null, latest: null, checkedAt: null, checking: false, error: null, otaReady: false, otaId: null, phase: 'idle', received: 0, total: 0, message: null, seen: null, seenLoaded: true, restarting: false, channel: 'main' };
     const u = (patch: Partial<AppUpdateState>) => updateSummary({ ...base, ...patch });
     expect(u({})).toBe('Build 1090');
     expect(u({ checkedAt: 1 })).toBe('Up to date · build 1090');
+    expect(u({ checkedAt: 1, channel: 'beta' })).toBe('Up to date · build 1090 · Beta');
     expect(u({ checkedAt: 1, latest: { versionCode: 1095 } as AppUpdateState['latest'] })).toBe('Update available · build 1095');
     expect(u({ checking: true })).toBe('Checking…');
     expect(u({ phase: 'downloading', received: 5, total: 20 })).toBe('Downloading · 25 %');

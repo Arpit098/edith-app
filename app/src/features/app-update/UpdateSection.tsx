@@ -7,12 +7,23 @@ import { formatBytes, formatIST } from '../../common/format';
 import { useStore } from '../../core/store';
 import { colors, space, type } from '../../core/theme';
 import { Button } from '../../ui/Button';
-import { CardBlock, Helper, PillButton, Row, Section, SettingsPageBody, SummaryCard } from '../../ui/SettingsRows';
+import { CardBlock, Helper, PillButton, Row, Section, SegmentRow, SettingsPageBody, SummaryCard } from '../../ui/SettingsRows';
+import type { UpdateChannel } from '../../core/api';
 import { apkAvailable, type AppUpdateModel, type AppUpdateState } from './model';
 import { ReleaseNotes } from './ReleaseNotes';
 import { updateSummary } from './summary';
 
 const selectState = (s: AppUpdateState) => s;
+
+const CHANNELS = [
+  { id: 'main', label: 'Main' },
+  { id: 'beta', label: 'Beta' },
+] as const satisfies readonly { id: UpdateChannel; label: string }[];
+
+const CHANNEL_HELP: Record<UpdateChannel, string> = {
+  main: 'The stable app, from the main branch.',
+  beta: 'Try what’s next first, from the beta branch. Going back to Main waits for a Main build newer than this one, so nothing is uninstalled.',
+};
 
 function otaLine(s: AppUpdateState): string {
   if (!s.ota || !s.ota.enabled) return 'Code updates: off in this build (no signing key)';
@@ -69,6 +80,10 @@ export function UpdateSection({ model }: { model: AppUpdateModel }) {
           </CardBlock>
         </Section>
       ) : null}
+
+      <Section title="Update channel" footer={CHANNEL_HELP[s.channel]}>
+        <SegmentRow label="Get updates from" icon="source-branch" options={CHANNELS} value={s.channel} onChange={(c) => void model.setChannel(c)} disabled={busy} />
+      </Section>
 
       <Section title="This version" footer={upToDate ? 'Up to date.' : undefined}>
         <Row icon="information-outline" label="Version" value={s.installed ? `${s.installed.versionName} (build ${s.installed.versionCode})` : 'Unknown'} />

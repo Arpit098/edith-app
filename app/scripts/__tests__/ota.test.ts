@@ -91,6 +91,12 @@ describe('scripts/ota.js', () => {
     expect(without.metadata).toEqual({ channel: 'main', sha: base.sha });
   });
 
+  it('marks a beta build with its channel (contracts/app-updates.md §8)', () => {
+    const built = buildUpdate({ ...base, dir: fixture(), channel: 'beta' });
+    expect(built.update.channel).toBe('beta');
+    expect(JSON.parse(built.manifestBytes.toString('utf8')).metadata.channel).toBe('beta');
+  });
+
   it('derives stable ids', () => {
     expect(stableUuid('a', 'b')).toBe(stableUuid('a', 'b'));
     expect(stableUuid('a', 'b')).not.toBe(stableUuid('a', 'c'));

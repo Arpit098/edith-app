@@ -4,7 +4,7 @@
 // manifest.sig (the expo-signature header value), next to the `expo export` output in dist/.
 //
 //   node scripts/ota.js --dir <artifact dir containing dist/> --runtime-version <rv> --key <private key pem>
-//        --cert <certificate pem> --base-url http://edith:8787 --sha <git sha> --run-id <n> [--expo-config <json file>]
+//        --cert <certificate pem> --base-url http://edith:8787 --sha <git sha> --run-id <n> [--channel main|beta] [--expo-config <json file>]
 //        [--release-notes <json file>]
 //
 // The signature is RSA PKCS#1 v1.5 over SHA-256 of the manifest bytes, which is what expo-updates
@@ -59,6 +59,7 @@ function describe(dir, rel, contentType, baseUrl) {
  * @param {string} o.baseUrl
  * @param {string} o.sha
  * @param {number} o.runId
+ * @param {string} [o.channel]   'main' (default) or 'beta' (contracts/app-updates.md §8)
  * @param {object} [o.expoConfig]
  * @param {object} [o.releaseNotes]  {new, fixes, changes, details} (scripts/release-notes.js)
  * @param {Date}   [o.now]
@@ -85,7 +86,7 @@ function buildUpdate(o) {
     launchAsset: launch.asset,
     assets: assets.map((a) => a.asset),
     // Manifest metadata values are strings (expo-updates keeps them flat), so the notes go in as JSON.
-    metadata: { channel: 'main', sha: o.sha, ...(o.releaseNotes ? { release_notes: JSON.stringify(o.releaseNotes) } : {}) },
+    metadata: { channel: o.channel || 'main', sha: o.sha, ...(o.releaseNotes ? { release_notes: JSON.stringify(o.releaseNotes) } : {}) },
     extra: o.expoConfig ? { expoClient: o.expoConfig } : {},
   };
   const manifestBytes = Buffer.from(JSON.stringify(manifest), 'utf8');
@@ -100,7 +101,7 @@ function buildUpdate(o) {
     id,
     createdAt: Math.floor(now.getTime() / 1000),
     runtimeVersion: o.runtimeVersion,
-    channel: 'main',
+    channel: o.channel || 'main',
     platform: 'android',
     sha: o.sha,
     run_id: o.runId,
@@ -139,6 +140,7 @@ if (require.main === module) {
       baseUrl: a['base-url'].replace(/\/+$/, ''),
       sha: a.sha,
       runId: Number(a['run-id']),
+      channel: a.channel || 'main',
       expoConfig: a['expo-config'] ? JSON.parse(fs.readFileSync(a['expo-config'], 'utf8')) : undefined,
       releaseNotes: a['release-notes'] ? JSON.parse(fs.readFileSync(a['release-notes'], 'utf8')) : undefined,
     });

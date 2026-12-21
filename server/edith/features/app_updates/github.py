@@ -31,9 +31,10 @@ class GitHub:
             raise GhError(f"gh {args[0]} {args[1]} failed ({r.returncode}): {err[:300]}")
         return r.stdout
 
-    def runs(self, limit=20):
-        """Successful runs of the workflow on the branch, newest first: [{id, sha, created}]."""
-        out = self._call(["run", "list", "--repo", self.repo, "--workflow", self.workflow, "--branch", self.branch,
+    def runs(self, branch=None, limit=20):
+        """Successful runs of the workflow on `branch` (default: the configured one), newest first:
+        [{id, sha, created}]. A branch that doesn't exist (yet) has none."""
+        out = self._call(["run", "list", "--repo", self.repo, "--workflow", self.workflow, "--branch", branch or self.branch,
                           "--status", "success", "--limit", str(limit), "--json", "databaseId,headSha,createdAt"], 60)
         try:
             return [{"id": int(r["databaseId"]), "sha": r["headSha"], "created": r["createdAt"]} for r in json.loads(out)]
