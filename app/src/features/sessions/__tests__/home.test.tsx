@@ -1,5 +1,5 @@
-// Home and Conversations: the greeting by IST time, day groups, search; Home's cards and rows
-// start, continue or switch a conversation and open the chat (ready to type from the Ask bar);
+// Home, the drawer's conversations and Conversations: the greeting by IST time, day groups, search;
+// Home's New chat, tools, quick asks, Talk and Ask bar; the drawer's rows switch and open the chat;
 // Conversations groups, filters and opens the chat once a switch is accepted.
 
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
@@ -7,7 +7,9 @@ import { Text } from 'react-native';
 
 import type { Session } from '../../../core/api';
 import { fakeContext, flush } from '../../../testing/fakes';
-import { filterSessions, greeting, groupByDay, recent, sessionName } from '../home';
+import { ToolsContext, type Tool } from '../../../core/feature';
+import { DrawerRecent } from '../DrawerRecent';
+import { filterSessions, greeting, groupByDay, homeTools, recent, sessionName } from '../home';
 import { HomeScreen, type HomeActions } from '../HomeScreen';
 import { createHomeActions } from '../index';
 import { createSessionsModel } from '../model';
@@ -65,55 +67,76 @@ function setup(list: Session[]) {
 const labelled = (r: ReactTestRenderer, label: string) => r.root.findAll((n) => n.props.accessibilityLabel === label && typeof n.props.onPress === 'function')[0]!;
 const texts = (r: ReactTestRenderer) => r.root.findAllByType(Text).map((t) => [t.props.children].flat().join(''));
 
+const TOOLS: Tool[] = [
+  { title: 'Commands', icon: 'console-line', detail: 'Slash commands and skills', screen: 'commands' },
+  { title: 'Reminders', icon: 'alarm', detail: 'Set one in plain words', prompt: 'Remind me to ' },
+  { title: 'Research', icon: 'book-search-outline', detail: 'Dig into a topic, with sources', prompt: 'Research: ' },
+];
+
 describe('Home', () => {
   async function mount(list: Session[]) {
     jest.spyOn(console, 'error').mockImplementation(() => {});
     const { ctx, model } = setup(list);
     await model.refresh();
-    const actions: HomeActions & { calls: string[] } = { calls: [], openChat: (type) => actions.calls.push(type ? 'chat:type' : 'chat'), openAll: () => actions.calls.push('all') };
+    const actions: HomeActions & { calls: string[] } = {
+      calls: [],
+      openChat: (type) => actions.calls.push(type ? 'chat:type' : 'chat'),
+      talk: () => actions.calls.push('talk'),
+      openAll: () => actions.calls.push('all'),
+      openTools: () => actions.calls.push('tools'),
+    };
+    const used: string[] = [];
     let r!: ReactTestRenderer;
     await act(async () => {
-      r = create(<HomeScreen model={model} actions={actions} />);
+      r = create(
+        <ToolsContext.Provider value={{ tools: TOOLS, use: (t) => used.push(t.title) }}>
+          <HomeScreen model={model} actions={actions} />
+        </ToolsContext.Provider>,
+      );
     });
-    return { ctx, model, r, actions };
+    return { ctx, model, r, actions, used };
   }
 
-  it('greets Arpit and shows the two cards and the recent conversations', async () => {
+  it('greets Arpit and shows New chat, the tools and quick asks, but no conversations', async () => {
     const { r } = await mount([s('a', 'Cracker deploy', 1, true), s('b', 'IPO allotment', 30)]);
     const shown = texts(r);
     expect(shown.some((t) => /^Good (morning|afternoon|evening), Arpit$/.test(t))).toBe(true);
-    expect(shown).toContain('How can I help you today?');
-    expect(shown).toEqual(expect.arrayContaining(['New conversation', 'Continue', 'Recent conversations', 'Cracker deploy', 'IPO allotment', 'Current', 'Ask EDITH anything…']));
+    expect(shown).toEqual(expect.arrayContaining(['How can I help you today?', 'New chat', 'Tools', 'Reminders', 'Research', 'Commands', 'Quick asks', 'Plan my day', 'Ask EDITH anything…']));
+    expect(shown).not.toContain('Cracker deploy');
+    expect(shown).not.toContain('Continue');
+    // The chat's tools (a prompt) come before the screen tools.
+    expect(shown.indexOf('Reminders')).toBeLessThan(shown.indexOf('Commands'));
   });
 
-  it('New conversation starts one and opens the chat; a busy EDITH keeps Home', async () => {
+  it('New chat starts one and opens the chat ready to type; a busy EDITH keeps Home', async () => {
     const { ctx, r, actions } = await mount([]);
     ctx.transport.on('POST /v1/sessions/new', { result: 'busy' });
-    await act(async () => labelled(r, 'New conversation: Start fresh with EDITH').props.onPress());
+    await act(async () => labelled(r, 'New chat').props.onPress());
     await act(flush);
     expect(actions.calls).toEqual([]);
     ctx.transport.on('POST /v1/sessions/new', { result: 'ok' });
-    await act(async () => labelled(r, 'New conversation: Start fresh with EDITH').props.onPress());
+    await act(async () => labelled(r, 'New chat').props.onPress());
     await act(flush);
-    expect(actions.calls).toEqual(['chat']);
+    expect(actions.calls).toEqual(['chat:type']);
   });
 
-  it('Continue and the current row open the chat; another row switches first; the Ask bar opens it ready to type', async () => {
-    const { ctx, r, actions } = await mount([s('a', 'Cracker deploy', 1, true), s('b', 'IPO allotment', 30)]);
-    await act(async () => labelled(r, 'Continue: Cracker deploy').props.onPress());
-    await act(async () => labelled(r, 'Cracker deploy, current conversation').props.onPress());
-    expect(actions.calls).toEqual(['chat', 'chat']);
-    ctx.transport.on('POST /v1/sessions/b/resume', { ref: 'app:switch:1' });
-    await act(async () => labelled(r, 'IPO allotment, 1d ago').props.onPress());
-    await act(flush);
-    expect(ctx.transport.calls.some((c) => c.path === '/v1/sessions/b/resume')).toBe(true);
-    expect(actions.calls).toEqual(['chat', 'chat', 'chat']);
+  it('a tool card and a quick ask use the tool; Talk, the Ask bar and See all do their thing', async () => {
+    const { r, actions, used } = await mount([]);
+    await act(async () => labelled(r, 'Reminders: Set one in plain words').props.onPress());
+    await act(async () => labelled(r, 'Plan my day').props.onPress());
+    expect(used).toEqual(['Reminders', 'Plan my day']);
     await act(async () => labelled(r, 'Ask EDITH anything').props.onPress());
-    await act(async () => labelled(r, 'See all conversations').props.onPress());
-    expect(actions.calls.slice(-2)).toEqual(['chat:type', 'all']);
+    await act(async () => r.root.findAll((n) => n.props.accessibilityLabel === 'Talk to EDITH' && typeof n.props.onPress === 'function')[0]!.props.onPress());
+    await act(async () => labelled(r, 'See all tools').props.onPress());
+    expect(actions.calls).toEqual(['chat:type', 'talk', 'tools']);
   });
 
-  it('opening the chat goes through the shell (app.open), with the box focused for the Ask bar', () => {
+  it('homeTools puts the prompt tools first and keeps a few', () => {
+    expect(homeTools(TOOLS, 2).map((t) => t.title)).toEqual(['Reminders', 'Research']);
+    expect(homeTools(TOOLS, 9).map((t) => t.title)).toEqual(['Reminders', 'Research', 'Commands']);
+  });
+
+  it('opening the chat goes through the shell (app.open); Talk asks it to listen', () => {
     const { ctx } = setup([]);
     const seen: string[] = [];
     ctx.bus.on('app.open', (e) => seen.push(`open:${String(e.data.screen)}`), 'test');
@@ -121,8 +144,35 @@ describe('Home', () => {
     const a = createHomeActions(ctx.bus);
     a.openChat();
     a.openChat(true);
+    a.talk();
     a.openAll();
-    expect(seen).toEqual(['open:live', 'open:live', 'link:type:false', 'open:sessions']);
+    a.openTools();
+    expect(seen).toEqual(['open:live', 'open:live', 'link:type:false', 'open:live', 'link:listen:true', 'open:sessions', 'open:tools']);
+  });
+});
+
+describe('the drawer\'s recent conversations', () => {
+  it('lists the recent ones; the current opens the chat, another switches first; New chat and All conversations', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    const { ctx, model } = setup([s('a', 'Cracker deploy', 1, true), s('b', 'IPO allotment', 30)]);
+    await model.refresh();
+    const calls: string[] = [];
+    const actions: HomeActions = { openChat: (t) => calls.push(t ? 'chat:type' : 'chat'), talk: () => {}, openAll: () => calls.push('all'), openTools: () => {} };
+    let r!: ReactTestRenderer;
+    await act(async () => {
+      r = create(<DrawerRecent model={model} actions={actions} />);
+    });
+    expect(texts(r)).toEqual(expect.arrayContaining(['Recent', 'New chat', 'Cracker deploy', 'IPO allotment', 'Now', 'All conversations']));
+    await act(async () => labelled(r, 'Cracker deploy, current conversation').props.onPress());
+    ctx.transport.on('POST /v1/sessions/b/resume', { ref: 'app:switch:1' });
+    await act(async () => labelled(r, 'IPO allotment, 1d ago').props.onPress());
+    await act(flush);
+    expect(ctx.transport.calls.some((c) => c.path === '/v1/sessions/b/resume')).toBe(true);
+    ctx.transport.on('POST /v1/sessions/new', { result: 'ok' });
+    await act(async () => labelled(r, 'New chat').props.onPress());
+    await act(flush);
+    await act(async () => labelled(r, 'All conversations').props.onPress());
+    expect(calls).toEqual(['chat', 'chat', 'chat:type', 'all']);
   });
 });
 

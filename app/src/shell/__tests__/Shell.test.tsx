@@ -10,7 +10,6 @@ import type { LaunchLinks } from '../../core/ports';
 import { loadFeatures } from '../../core/feature';
 import { features } from '../../features';
 import { ev, fakeContext, flush } from '../../testing/fakes';
-import { Squish } from '../../ui/motion';
 import { Shell } from '../Shell';
 
 jest.mock('../../ui/toast', () => ({ toast: jest.fn() }));
@@ -92,10 +91,12 @@ describe('Shell', () => {
     const t = texts(r);
     // The home screen's title (plans/ui-next.md §2), over Home: the greeting and its cards.
     expect(r.root.findAll((n) => n.type === Text && n.props.accessibilityRole === 'header' && n.props.children === 'E.D.I.T.H')).not.toHaveLength(0);
-    // The status chip on the left: connection and EDITH's state, in its label.
+    // The status chip on the right: connection and EDITH's state, in its label.
     expect(r.root.findAll((n) => n.props?.accessibilityLabel === 'Connected. EDITH: Idle. Show details' && typeof n.props.onPress === 'function')).not.toHaveLength(0);
     expect(t).toContain('How can I help you today?');
-    expect(t).toContain('New conversation');
+    expect(t).toContain('New chat');
+    expect(t).toContain('Reminders'); // the tools, not the conversations
+    expect(t).not.toContain('Continue');
     expect(t).not.toContain('Conversations'); // no tab bar: the other screens are in the menu
     expect(r.root.findAll((n) => n.props.accessibilityLabel === 'Menu' && typeof n.props.onPress === 'function')).not.toHaveLength(0);
     // The Ask bar opens the chat.
@@ -149,7 +150,7 @@ describe('Shell', () => {
     const shellBack = back.mock.calls.at(-1)![1] as () => boolean; // registered before the menu's
     await press('Menu');
     await press('Tools');
-    await press('Commands');
+    await press('Commands: Slash commands and skills');
     expect(texts(r)).toContain('/today');
 
     // The title never runs under the back arrow and chip (Arpit's screenshot at 360 dp: the chip
@@ -167,6 +168,9 @@ describe('Shell', () => {
     await layout('header-free', { x: 100, width: 196 });
     expect(title()).toMatchObject({ left: 100, right: 100, textAlign: 'center' });
     // Another page: its title stays hidden until its own width is measured (not the last one's).
+    // On a stacked page the back arrow takes the menu button's place.
+    expect(r.root.findAll((n) => n.props.accessibilityLabel === 'Menu' && typeof n.props.onPress === 'function')).toHaveLength(0);
+    await press('Back');
     await press('Menu');
     await press('Conversations');
     const sessions = () => StyleSheet.flatten(r.root.findAll((n) => n.type === Text && n.props.accessibilityRole === 'header' && n.props.children === 'Conversations')[0]!.props.style);
@@ -175,7 +179,7 @@ describe('Shell', () => {
     expect(sessions()).toMatchObject({ left: 100, right: 100, textAlign: 'center' });
     await press('Menu');
     await press('Tools');
-    await press('Commands');
+    await press('Commands: Slash commands and skills');
 
     const handler = shellBack;
     let handled = false;
@@ -227,7 +231,7 @@ describe('Shell', () => {
     loaded.cleanup();
   });
 
-  describe('navigation menu (top right)', () => {
+  describe('the drawer (menu button, top left)', () => {
     async function connected(links: LaunchLinks | null = null, seenLinks?: unknown[]) {
       const m = await mount(links);
       if (seenLinks) m.ctx.bus.on('app.link', (e) => void seenLinks.push(e.data), 'test');
@@ -244,9 +248,7 @@ describe('Shell', () => {
           await flush();
         });
       };
-      // Squish is memo(): a test instance's type is the function inside it.
-      const squish = (Squish as unknown as { type: unknown }).type;
-      const items = () => m.r.root.findAll((n) => n.type === squish && n.props.accessibilityRole === 'menuitem');
+      const items = () => m.r.root.findAll((n) => n.props.accessibilityRole === 'menuitem' && typeof n.props.onPress === 'function');
       const title = () => screen;
       return { ...m, find, press, items, title };
     }
@@ -298,6 +300,21 @@ describe('Shell', () => {
         await flush();
       });
       expect(title()).toBe('settings');
+      expect(items()).toHaveLength(0);
+      act(() => r.unmount());
+      loaded.cleanup();
+    });
+
+    it("a tool card on Home opens the chat with its request in the message box, and the drawer's own entries close it", async () => {
+      const { r, loaded, press, title, items } = await connected();
+      await press('Reminders: Set one in plain words');
+      expect(title()).toBe('live');
+      const box = r.root.findAll((n) => typeof n.props.onChangeText === 'function' && n.props.value !== undefined)[0]!;
+      expect(box.props.value).toBe('Remind me to ');
+      await press('Menu');
+      expect(items().find((n) => n.props.accessibilityState?.selected)?.props.accessibilityLabel).toBe('Live, current screen');
+      await press('Home');
+      expect(title()).toBe('home');
       expect(items()).toHaveLength(0);
       act(() => r.unmount());
       loaded.cleanup();

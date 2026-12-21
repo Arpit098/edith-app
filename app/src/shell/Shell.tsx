@@ -1,4 +1,5 @@
-// App frame: connect gate, header (title, connection dot, the navigation menu), banner panels and the current screen.
+// App frame: connect gate, header (the menu button, title and status chip), banner panels, the current
+// screen and the drawer (the main screens and what features add to it).
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { ActivityIndicator, BackHandler, Keyboard, KeyboardAvoidingView, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
@@ -6,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { Connection, ConnectionState } from '../core/connection';
 import { localEvent } from '../core/events';
-import type { LoadedFeatures } from '../core/feature';
+import { ToolsContext, type LoadedFeatures, type Tool, type ToolsValue } from '../core/feature';
 import type { LaunchLinks } from '../core/ports';
 import { createStore, useStore } from '../core/store';
 import { ChromeContext, chrome, colors, space, type, useTheme } from '../core/theme';
@@ -18,7 +19,7 @@ import { ConnectionPill } from './ConnectionPill';
 import { ConnectScreen } from './ConnectScreen';
 import { titleBox, type HeaderLayout, type TitleBox } from './headerTitle';
 import { linkTarget, useDeepLinks } from './links';
-import { MenuButton, NavMenu } from './NavMenu';
+import { Drawer, MenuButton } from './Drawer';
 import { back, current, navigate, type NavState } from './navigation';
 import { SERVER_CONNECTION, SettingsScreen } from './SettingsScreen';
 import { ToolsScreen } from './ToolsScreen';
@@ -69,7 +70,7 @@ function Main({ loaded, connection, brandFont, links }: { loaded: LoadedFeatures
   // Routes: the features' screens, plus the shell's own Tools and Settings tabs (after the features' tabs).
   const { tabs, routes, home } = useMemo(() => {
     const own: Route[] = [
-      { name: 'tools', title: 'Tools', icon: 'view-grid-outline', component: () => <ToolsScreen tools={loaded.tools} open={go} /> },
+      { name: 'tools', title: 'Tools', icon: 'view-grid-outline', component: ToolsScreen },
       { name: 'settings', title: 'Settings', icon: 'cog-outline', component: () => <SettingsScreen connection={connection} sections={loaded.settings} open={settingsPage} /> },
     ];
     const featureRoutes: Route[] = loaded.screens.map((s) => ({ name: s.name, title: s.title, icon: s.icon ?? 'circle-outline', component: s.component }));
@@ -123,7 +124,7 @@ function Main({ loaded, connection, brandFont, links }: { loaded: LoadedFeatures
   const onHeaderLayout = useCallback((e: LayoutChangeEvent) => setHeaderHeight(Math.round(e.nativeEvent.layout.height)), []);
   const chromeInsets = useMemo(() => ({ top: headerHeight, bottom: keyboard ? 0 : insets.bottom }), [headerHeight, insets.bottom, keyboard]);
 
-  // The navigation menu (top right). Any navigation closes it, a deep link included.
+  // The drawer (the menu button, top left). Any navigation closes it, a deep link included.
   const [menuOpen, setMenuOpen] = useState(false);
   const toggleMenu = useCallback(() => setMenuOpen((o) => !o), []);
   const closeMenu = useCallback(() => setMenuOpen(false), []);
@@ -132,17 +133,41 @@ function Main({ loaded, connection, brandFont, links }: { loaded: LoadedFeatures
     go(name);
   }, [go]);
   useEffect(() => setMenuOpen(false), [top]);
+  // A feature opening a screen from inside the drawer (a recent conversation) closes it too, even
+  // when that screen is already the one shown.
+  useEffect(() => connection.bus.on('app.open', () => setMenuOpen(false), 'shell-drawer'), [connection]);
+
+  // Tools: a screen tool opens its screen; a prompt tool opens the chat with the words in the box.
+  const tools = useMemo<ToolsValue>(
+    () => ({
+      tools: loaded.tools,
+      use(tool: Tool) {
+        setMenuOpen(false);
+        if (tool.screen) {
+          go(tool.screen);
+          return;
+        }
+        if (!tool.prompt || !routes.has('live')) return;
+        go('live');
+        connection.bus.publish(localEvent('app.link', { screen: 'live', action: 'type', trusted: false, text: tool.prompt }));
+      },
+    }),
+    [loaded.tools, go, routes, connection],
+  );
 
   // The header's left side: a feature's chip (the live session's status), else the connection dot.
   const headerPanel = useMemo(() => loaded.panels.find((p) => p.slot === 'header'), [loaded]);
+  const drawerPanels = useMemo(() => loaded.panels.filter((p) => p.slot === 'drawer'), [loaded]);
   const HeaderPanel = headerPanel?.component;
   const HeaderOverlay = headerPanel?.overlay;
+  const onHome = top === home && !stacked;
   const title = top === home || !route ? APP_TITLE : route.title;
   // Only the E.D.I.T.H heading takes Michroma (once loaded); other pages' titles keep the system font.
   const brand = brandFont && title === APP_TITLE;
   const box = useTitleBox(title);
 
   return (
+    <ToolsContext.Provider value={tools}>
     <KeyboardAvoidingView style={styles.flex} behavior="padding">
       <ChromeContext.Provider value={chromeInsets}>
         <View style={styles.flex}>
@@ -164,9 +189,10 @@ function Main({ loaded, connection, brandFont, links }: { loaded: LoadedFeatures
         </View>
       </ChromeContext.Provider>
 
-      <Surface level="surface" radius={0} edges={{ bottom: true }} style={styles.header}>
+      {/* On Home the header is clear, over the background like the greeting under it; elsewhere a flat bar. */}
+      <Surface level="surface" radius={0} edges={onHome ? false : { bottom: true }} style={[styles.header, onHome && styles.headerClear]}>
         <View onLayout={onHeaderLayout} style={{ paddingTop: insets.top }}>
-          {/* [● bubble 0:42]      E.D.I.T.H      [☰] (plans/ui-next.md §2); other screens show their own title. */}
+          {/* [☰]      E.D.I.T.H      [● bubble 0:42] (Arpit, 21 Dec); other screens show their own title. */}
           <View style={styles.headerRow} onLayout={box.onRow} testID="header-row">
             {/* Its natural width, unseen: decides whether the title can sit centred (headerTitle.ts). */}
             {/* Keyed by the title (and font): remounted, it reports its layout even when the width is unchanged. */}
@@ -190,10 +216,11 @@ function Main({ loaded, connection, brandFont, links }: { loaded: LoadedFeatures
               <Pressable onPress={() => setNav((s) => back(s, home) ?? s)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Back" style={styles.backBtn}>
                 <Icon name="arrow-left" />
               </Pressable>
-            ) : null}
-            {HeaderPanel ? <HeaderPanel top={headerHeight} /> : <ConnectionPill connection={connection} onUnauthorized={() => open('settings', SERVER_CONNECTION)} />}
+            ) : (
+              <MenuButton open={menuOpen} onPress={toggleMenu} />
+            )}
             <View style={styles.flex} onLayout={box.onFree} testID="header-free" />
-            <MenuButton open={menuOpen} onPress={toggleMenu} />
+            {HeaderPanel ? <HeaderPanel top={headerHeight} /> : <ConnectionPill connection={connection} onUnauthorized={() => open('settings', SERVER_CONNECTION)} />}
           </View>
           {loaded.panels
             .filter((p) => p.slot === 'banner')
@@ -205,9 +232,30 @@ function Main({ loaded, connection, brandFont, links }: { loaded: LoadedFeatures
 
       <View style={styles.menuSlot} pointerEvents="box-none">
         {HeaderOverlay ? <HeaderOverlay top={headerHeight} /> : null}
-        <NavMenu open={menuOpen} items={tabs} current={stacked ? null : nav.tab} top={headerHeight} onSelect={pick} onClose={closeMenu} />
+        <Drawer
+          open={menuOpen}
+          items={tabs}
+          current={stacked ? null : nav.tab}
+          onSelect={pick}
+          onClose={closeMenu}
+          header={
+            <>
+              <Text style={[styles.drawerBrand, brandFont && styles.brand]} maxFontSizeMultiplier={BRAND_MAX_SCALE} accessibilityRole="header">
+                {APP_TITLE}
+              </Text>
+              <View style={styles.drawerStatus}>
+                <ConnectionPill connection={connection} onUnauthorized={() => open('settings', SERVER_CONNECTION)} />
+              </View>
+            </>
+          }
+        >
+          {drawerPanels.map((p, i) => (
+            <p.component key={i} top={0} />
+          ))}
+        </Drawer>
       </View>
     </KeyboardAvoidingView>
+    </ToolsContext.Provider>
   );
 }
 
@@ -262,6 +310,9 @@ const styles = StyleSheet.create({
   hidden: { display: 'none' },
   splash: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   header: { position: 'absolute', top: 0, left: 0, right: 0 },
+  headerClear: { backgroundColor: 'transparent' },
+  drawerBrand: { ...TITLE_FONT, fontSize: 20 },
+  drawerStatus: { flexDirection: 'row' },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: space.s, paddingHorizontal: space.l, minHeight: chrome.headerHeight },
   backBtn: { paddingRight: space.xs },
   // Placed by useTitleBox (never under the chip or the menu).

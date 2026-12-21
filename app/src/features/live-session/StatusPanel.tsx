@@ -181,7 +181,7 @@ export function StatusPopup({ model, connection, open, top, onSettings }: Status
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
       {isOpen ? <Pressable style={StyleSheet.absoluteFill} onPress={() => open.set(false)} accessibilityLabel="Close the status" importantForAccessibility="no" /> : null}
-      <GrowSheet open={isOpen} origin="left top" style={[styles.popup, { top: top + space.xs }]}>
+      <GrowSheet open={isOpen} origin="right top" style={[styles.popup, { top: top + space.xs }]}>
         <Card model={model} connection={connection} fetched={fetched} error={error} onSettings={onSettings} />
       </GrowSheet>
     </View>

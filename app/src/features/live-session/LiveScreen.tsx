@@ -45,6 +45,8 @@ export interface LiveScreenProps {
   workDetail?: Store<WorkDetail>;
   /** A request to focus the message box (edith://live/type): taken up, and cleared, by the composer. */
   focus?: Store<boolean>;
+  /** Words to start the message with (a tool's prompt): taken up, and cleared, by the composer. */
+  prefill?: Store<string | null>;
   /** A light tick as a swipe catches a message (the haptics port), if the phone has one. */
   haptic?: () => void;
 }
@@ -54,8 +56,9 @@ const STEPS_DETAIL = createStore<WorkDetail>(DEFAULT_WORK_DETAIL);
 const FLASH_MS = 1600; // how long the message a quote jumped to stays marked
 
 const NO_FOCUS = createStore(false);
+const NO_PREFILL = createStore<string | null>(null);
 
-export function LiveScreen({ model, voice, attach, received = null, menu, reply, workDetail, focus = NO_FOCUS, haptic }: LiveScreenProps) {
+export function LiveScreen({ model, voice, attach, received = null, menu, reply, workDetail, focus = NO_FOCUS, prefill = NO_PREFILL, haptic }: LiveScreenProps) {
   const items = useStore(model.store, selectItems);
   // The transcript's rows: messages, and each run of tool calls and edits as one Work card. Groups
   // whose members didn't change are kept as the same objects, so their rows don't re-render.
@@ -215,7 +218,7 @@ export function LiveScreen({ model, voice, attach, received = null, menu, reply,
       </View>
       <ComposerMenu open={menu} bottom={below + space.xs} attach={attach} voice={voice} loadCommands={loadCommands} onCommand={onCommand} />
       <View style={[styles.composerSlot, { bottom: chromeInsets.bottom }]} onLayout={onComposerLayout} pointerEvents="box-none">
-        <Composer model={model} voice={voice} attach={attach} menu={menu} reply={reply} focus={focus} handle={draft} />
+        <Composer model={model} voice={voice} attach={attach} menu={menu} reply={reply} focus={focus} prefill={prefill} handle={draft} />
       </View>
       {received ? <FileViewer model={received} /> : null}
     </View>
@@ -300,6 +303,7 @@ const selectAttachError = (s: DraftsState) => s.error;
 const selectPicking = (s: DraftsState) => s.picking;
 const selectOpen = (s: boolean) => s; // the composer menu's store
 const selectQuote = (s: Quote | null) => s; // the reply's store
+const selectPrefill = (s: string | null) => s;
 
 /** What the composer's menu can do to the message box. */
 export interface DraftHandle {
@@ -314,6 +318,7 @@ interface ComposerProps {
   menu: Store<boolean>;
   reply: Store<Quote | null>;
   focus: Store<boolean>;
+  prefill: Store<string | null>;
   handle: RefObject<DraftHandle | null>;
 }
 
@@ -323,7 +328,7 @@ interface ComposerProps {
  * button inside on the right. Attachments and errors sit on their own card above. It never
  * re-renders for the keyboard: its props don't change.
  */
-const Composer = memo(function Composer({ model, voice, attach, menu, reply, focus, handle }: ComposerProps) {
+const Composer = memo(function Composer({ model, voice, attach, menu, reply, focus, prefill, handle }: ComposerProps) {
   const busy = useStore(model.store, selectBusy);
   const background = useStore(model.store, selectBackground);
   const voicePhase = useStore(voice.store, selectVoicePhase);
@@ -335,6 +340,7 @@ const Composer = memo(function Composer({ model, voice, attach, menu, reply, foc
   const menuOpen = useStore(menu, selectOpen);
   const quote = useStore(reply, selectQuote);
   const focusWanted = useStore(focus, selectOpen);
+  const prefillWanted = useStore(prefill, selectPrefill);
   const [text, setText] = useState('');
   const [fromVoice, setFromVoice] = useState(false); // the box holds words Arpit said: send them as voice
   const [stopping, setStopping] = useState(false);
@@ -363,6 +369,16 @@ const Composer = memo(function Composer({ model, voice, attach, menu, reply, foc
     focus.set(false); // re-runs this with false: the frame below must not be cancelled by that
     requestAnimationFrame(() => input.current?.focus());
   }, [focusWanted, focus]);
+
+  // A tool's prompt (Home's Reminders, Research…): it goes before anything already typed, then the
+  // box takes focus with the cursor at the end, ready for Arpit's own words.
+  useEffect(() => {
+    if (prefillWanted === null) return;
+    prefill.set(null);
+    setText((t) => (t.trim() ? `${prefillWanted}${t.trimStart()}` : prefillWanted));
+    setFromVoice(false);
+    requestAnimationFrame(() => input.current?.focus());
+  }, [prefillWanted, prefill]);
 
   const uploading = drafts.some((d) => d.status === 'uploading');
   const attachmentsReady = drafts.length > 0 && drafts.every((d) => d.status === 'ready');

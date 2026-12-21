@@ -72,7 +72,7 @@ export interface EventDataMap {
   // home-screen widget → { screen: "live", action: "type", trusted: true } (contracts/widgets.md).
   // `trusted`: the link carries this install's widget key (any app or page can send an edith:// link).
   // Published after the screen is on top.
-  'app.link': { screen: string; action: string; trusted: boolean };
+  'app.link': { screen: string; action: string; trusted: boolean; text?: string }; // text: what the message starts with (type)
 }
 
 export type EventType = keyof EventDataMap;

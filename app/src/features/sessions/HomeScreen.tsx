@@ -1,44 +1,40 @@
-// Home (Arpit, 21 Dec, from his reference): the app opens here. A greeting ("Good evening, Arpit /
-// How can I help you today?"), two big cards (New conversation, Continue the current one), the
-// most recent conversations to pick up, and an "Ask EDITH anything…" bar at the bottom that opens
-// the chat ready to type. Starting, continuing or picking a conversation opens the chat (app.open).
+// Home (Arpit, 21 Dec, from his references): the app opens here. A greeting, a white New chat pill
+// with a round Talk button beside it, the tools (Reminders, Research, Email…: a card each, see all
+// on the Tools page), a row of quick asks, and an "Ask EDITH anything…" bar at the bottom. Past
+// conversations are not here: they're in the drawer (DrawerRecent) and on Conversations.
 
 import { memo, useCallback, useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import type { Session } from '../../core/api';
-import { timeAgo } from '../../common/format';
-import { useStore } from '../../core/store';
-import { colors, radius, space, type, useChrome, useTheme } from '../../core/theme';
+import { useTools, type Tool } from '../../core/feature';
+import { colors, radius, space, type, useChrome } from '../../core/theme';
 import { Icon } from '../../ui/Icon';
 import { Squish } from '../../ui/motion';
 import { Surface } from '../../ui/Surface';
+import { ToolCard } from '../../ui/ToolCard';
 import { toast } from '../../ui/toast';
-import { greeting, OWNER, recent, sessionName } from './home';
-import type { SessionsModel, SessionsState } from './model';
-
-const RECENT = 5;
+import { greeting, homeTools, OWNER, QUICK_ASKS } from './home';
+import type { SessionsModel } from './model';
 
 export interface HomeActions {
   /** Open the live chat; `type`: with the message box focused (the keyboard up). */
   openChat(type?: boolean): void;
+  /** Open the chat already listening (push-to-talk). */
+  talk(): void;
   /** Open the full list of conversations. */
   openAll(): void;
+  /** Open the Tools page. */
+  openTools(): void;
 }
 
-const selectList = (s: SessionsState) => s.list;
-const selectLoading = (s: SessionsState) => s.loading;
-const selectSwitchingId = (s: SessionsState) => s.switching?.id ?? null;
+const ASK = 52;
+const SHOWN_TOOLS = 6;
 
 export function HomeScreen({ model, actions }: { model: SessionsModel; actions: HomeActions }) {
-  const list = useStore(model.store, selectList);
-  const loading = useStore(model.store, selectLoading);
-  const switchingId = useStore(model.store, selectSwitchingId);
   const chromeInsets = useChrome();
-  const theme = useTheme();
+  const { tools, use } = useTools();
   const [creating, setCreating] = useState(false);
-  const current = list.find((s) => s.current) ?? null;
-  const shown = recent(list, RECENT);
+  const shown = homeTools(tools, SHOWN_TOOLS);
 
   const startNew = useCallback(() => {
     if (creating) return;
@@ -47,146 +43,133 @@ export function HomeScreen({ model, actions }: { model: SessionsModel; actions: 
       .newSession()
       .then((r) => {
         toast(r.message);
-        if (r.ok) actions.openChat();
+        if (r.ok) actions.openChat(true);
       })
       .finally(() => setCreating(false));
   }, [creating, model, actions]);
 
-  const pick = useCallback(
-    (s: Session) => {
-      if (s.current) {
-        actions.openChat();
-        return;
-      }
-      if (switchingId) return;
-      void model.resume(s.session_id).then((err) => {
-        if (err) toast(err);
-        else actions.openChat();
-      });
-    },
-    [model, actions, switchingId],
-  );
-
   return (
-    <View style={styles.screen}>
+    // The header over Home is clear: the list scrolls in a frame under it, never behind its buttons.
+    <View style={[styles.screen, { marginTop: chromeInsets.top }]}>
       <ScrollView
-        contentContainerStyle={[styles.content, { paddingTop: chromeInsets.top + space.xl, paddingBottom: chromeInsets.bottom + ASK + space.xl }]}
-        refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void model.refresh()} colors={[theme.accent]} progressBackgroundColor={colors.surface} progressViewOffset={chromeInsets.top} />}
+        contentContainerStyle={[styles.content, { paddingBottom: chromeInsets.bottom + ASK + space.xl * 2 }]}
         keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
       >
-        <View accessible accessibilityRole="header" accessibilityLabel={`${greeting()}, ${OWNER}. How can I help you today?`}>
+        <View accessible accessibilityRole="header" accessibilityLabel={`${greeting()}, ${OWNER}. How can I help you today?`} style={styles.greeting}>
           <Text style={styles.hello}>{`${greeting()}, ${OWNER}`}</Text>
           <Text style={styles.ask}>How can I help you today?</Text>
         </View>
 
-        <View style={styles.cards}>
-          <BigCard icon="plus" title="New conversation" detail="Start fresh with EDITH" onPress={startNew} busy={creating} />
-          <BigCard
-            icon="message-text-outline"
-            title="Continue"
-            detail={current ? sessionName(current) : 'Pick up where you left off'}
-            onPress={() => (current ? pick(current) : actions.openChat())}
-          />
+        <View style={styles.actions}>
+          <Squish onPress={startNew} disabled={creating} outerStyle={styles.flex} style={styles.newChat} accessibilityRole="button" accessibilityLabel="New chat" accessibilityState={{ busy: creating }}>
+            {creating ? <ActivityIndicator color={colors.accentText} /> : <Icon name="plus" size={20} color={colors.accentText} />}
+            <Text style={styles.newChatText}>New chat</Text>
+          </Squish>
+          <Squish onPress={actions.talk} outerStyle={styles.talkOuter} style={styles.talk} accessibilityRole="button" accessibilityLabel="Talk to EDITH" accessibilityHint="Opens the chat and starts listening">
+            <Icon name="microphone-outline" size={22} color={colors.text} />
+          </Squish>
         </View>
 
-        <View style={styles.recentHead}>
-          <Text style={styles.heading} accessibilityRole="header">
-            Recent conversations
-          </Text>
-          <Pressable onPress={actions.openAll} hitSlop={10} accessibilityRole="button" accessibilityLabel="See all conversations">
-            <Text style={styles.seeAll}>See all</Text>
-          </Pressable>
-        </View>
         {shown.length ? (
-          <Surface level="card" style={styles.list}>
-            {shown.map((s, i) => (
-              <RecentRow key={s.session_id} s={s} first={i === 0} switching={switchingId === s.session_id} onPress={pick} />
+          <View style={styles.section}>
+            <SectionHead title="Tools" action="See all" onAction={actions.openTools} />
+            <View style={styles.grid}>
+              {pairs(shown).map((row, i) => (
+                <View key={i} style={styles.gridRow}>
+                  {row.map((t) => (
+                    <ToolCard key={t.screen ?? t.title} tool={t} onPress={use} />
+                  ))}
+                  {row.length === 1 ? <View style={styles.flex} /> : null}
+                </View>
+              ))}
+            </View>
+          </View>
+        ) : null}
+
+        <View style={styles.section}>
+          <SectionHead title="Quick asks" />
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} style={styles.chipsRow}>
+            {QUICK_ASKS.map((q) => (
+              <Chip key={q.title} ask={q} onPress={use} />
             ))}
-          </Surface>
-        ) : (
-          <Text style={styles.none}>{loading ? 'Loading…' : 'No saved conversations yet.'}</Text>
-        )}
+          </ScrollView>
+        </View>
       </ScrollView>
 
       <View style={[styles.askSlot, { bottom: chromeInsets.bottom + space.s }]}>
-        <Squish onPress={() => actions.openChat(true)} accessibilityRole="button" accessibilityLabel="Ask EDITH anything" accessibilityHint="Opens the chat, ready to type">
-          <Surface level="surface" radius={ASK / 2} style={styles.askBar}>
-            <Icon name="message-outline" size={20} color={colors.textDim} />
+        <Surface level="surface" radius={ASK / 2} style={styles.askBar}>
+          <Pressable style={styles.askPress} onPress={() => actions.openChat(true)} accessibilityRole="button" accessibilityLabel="Ask EDITH anything" accessibilityHint="Opens the chat, ready to type">
+            <Icon name="creation-outline" size={20} color={colors.textDim} />
             <Text style={styles.askText}>Ask EDITH anything…</Text>
-            <Icon name="arrow-right" size={20} color={colors.textDim} />
-          </Surface>
-        </Squish>
+          </Pressable>
+          <Pressable onPress={actions.talk} hitSlop={8} style={styles.askMic} accessibilityRole="button" accessibilityLabel="Talk to EDITH">
+            <Icon name="microphone-outline" size={20} color={colors.text} />
+          </Pressable>
+        </Surface>
       </View>
     </View>
   );
 }
 
-/** One of the two big cards: an icon in a soft well at the top, a title and a dim line under it. */
-const BigCard = memo(function BigCard({ icon, title, detail, onPress, busy }: { icon: string; title: string; detail: string; onPress: () => void; busy?: boolean }) {
+const SectionHead = memo(function SectionHead({ title, action, onAction }: { title: string; action?: string; onAction?: () => void }) {
   return (
-    <Squish onPress={onPress} disabled={busy} outerStyle={styles.cardOuter} style={styles.fill} accessibilityRole="button" accessibilityLabel={`${title}: ${detail}`} accessibilityState={{ busy: !!busy }}>
-      <Surface level="card" style={styles.card}>
-        <View style={styles.well}>{busy ? <ActivityIndicator color={colors.text} /> : <Icon name={icon} size={22} color={colors.text} />}</View>
-        <View style={styles.cardText}>
-          <Text style={styles.cardTitle}>{title}</Text>
-          <Text style={styles.cardDetail} numberOfLines={2}>
-            {detail}
-          </Text>
-        </View>
-      </Surface>
+    <View style={styles.sectionHead}>
+      <Text style={styles.sectionTitle} accessibilityRole="header">
+        {title}
+      </Text>
+      {action && onAction ? (
+        <Pressable onPress={onAction} hitSlop={10} accessibilityRole="button" accessibilityLabel={`${action} ${title.toLowerCase()}`} style={styles.seeAll}>
+          <Text style={styles.seeAllText}>{action}</Text>
+          <Icon name="chevron-right" size={18} color={colors.textDim} />
+        </Pressable>
+      ) : null}
+    </View>
+  );
+});
+
+const Chip = memo(function Chip({ ask, onPress }: { ask: Tool; onPress: (t: Tool) => void }) {
+  return (
+    <Squish onPress={() => onPress(ask)} style={styles.chip} accessibilityRole="button" accessibilityLabel={ask.title} accessibilityHint="Opens the chat with this request started">
+      <Icon name={ask.icon} size={16} color={colors.textDim} />
+      <Text style={styles.chipText}>{ask.title}</Text>
     </Squish>
   );
 });
 
-const RecentRow = memo(function RecentRow({ s, first, switching, onPress }: { s: Session; first: boolean; switching: boolean; onPress: (s: Session) => void }) {
-  const name = sessionName(s);
-  return (
-    <Pressable
-      onPress={() => onPress(s)}
-      android_ripple={{ color: colors.ripple }}
-      style={[styles.row, !first && styles.rowLine]}
-      accessibilityRole="button"
-      accessibilityLabel={`${name}, ${s.current ? 'current conversation' : timeAgo(s.updated)}`}
-      accessibilityHint={s.current ? 'Opens the chat' : 'Switches to this conversation and opens the chat'}
-    >
-      <View style={styles.rowIcon}>
-        <Icon name="chat-outline" size={18} color={colors.textDim} />
-      </View>
-      <Text style={styles.rowTitle} numberOfLines={1}>
-        {name}
-      </Text>
-      {switching ? <ActivityIndicator color={colors.textDim} /> : <Text style={styles.rowMeta}>{s.current ? 'Current' : timeAgo(s.updated)}</Text>}
-      <Icon name="chevron-right" size={20} color={colors.textFaint} />
-    </Pressable>
-  );
-});
-
-const ASK = 52;
+/** The tools two to a row. */
+function pairs<T>(list: readonly T[]): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < list.length; i += 2) out.push(list.slice(i, i + 2));
+  return out;
+}
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  content: { paddingHorizontal: space.l, gap: space.l },
-  hello: { color: colors.text, fontSize: 30, fontWeight: '600', letterSpacing: -0.3 },
-  ask: { color: colors.textDim, fontSize: 30, fontWeight: '500', letterSpacing: -0.3, lineHeight: 36 },
-  cards: { flexDirection: 'row', gap: space.m, marginTop: space.s },
-  cardOuter: { flex: 1 },
-  fill: { flex: 1 },
-  card: { flex: 1, minHeight: 150, padding: space.l, justifyContent: 'space-between' },
-  well: { width: 40, height: 40, borderRadius: radius.m, backgroundColor: colors.cardRaised, alignItems: 'center', justifyContent: 'center' },
-  cardText: { gap: 2, marginTop: space.l },
-  cardTitle: { color: colors.text, fontSize: type.size.title, fontWeight: '600' },
-  cardDetail: { color: colors.textDim, fontSize: type.size.small },
-  recentHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: space.s },
-  heading: { color: colors.textDim, fontSize: type.size.small, fontWeight: '600' },
-  seeAll: { color: colors.text, fontSize: type.size.small, fontWeight: '600' },
-  list: { paddingVertical: space.xs },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 56, paddingHorizontal: space.l },
-  rowLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.hairline },
-  rowIcon: { width: 32, height: 32, borderRadius: radius.s, backgroundColor: colors.cardRaised, alignItems: 'center', justifyContent: 'center' },
-  rowTitle: { flex: 1, color: colors.text, fontSize: type.size.body, fontWeight: '500' },
-  rowMeta: { color: colors.textDim, fontSize: type.size.small },
-  none: { color: colors.textDim, fontSize: type.size.body },
+  screen: { flex: 1, overflow: 'hidden' },
+  flex: { flex: 1 },
+  content: { paddingHorizontal: space.l, paddingTop: space.m, gap: space.xl },
+  greeting: { gap: space.xs, marginTop: space.s },
+  hello: { color: colors.textDim, fontSize: type.size.title, fontWeight: '500' },
+  ask: { color: colors.text, fontSize: 32, fontWeight: '600', letterSpacing: -0.5, lineHeight: 38 },
+  actions: { flexDirection: 'row', gap: space.m },
+  newChat: { height: ASK, borderRadius: ASK / 2, backgroundColor: colors.accent, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s },
+  newChatText: { color: colors.accentText, fontSize: type.size.body, fontWeight: '700' },
+  talkOuter: { width: ASK, height: ASK },
+  talk: { flex: 1, borderRadius: ASK / 2, backgroundColor: colors.card, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.hairline, alignItems: 'center', justifyContent: 'center' },
+  section: { gap: space.m },
+  sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  sectionTitle: { color: colors.text, fontSize: type.size.heading, fontWeight: '600' },
+  seeAll: { flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: 32 },
+  seeAllText: { color: colors.textDim, fontSize: type.size.small, fontWeight: '600' },
+  grid: { gap: space.m },
+  gridRow: { flexDirection: 'row', gap: space.m },
+  chipsRow: { marginHorizontal: -space.l },
+  chips: { paddingHorizontal: space.l, gap: space.s },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: space.s, height: 40, paddingHorizontal: space.l, borderRadius: radius.pill, backgroundColor: colors.card, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.hairline },
+  chipText: { color: colors.textSecondary, fontSize: type.size.small, fontWeight: '600' },
   askSlot: { position: 'absolute', left: space.l, right: space.l },
-  askBar: { height: ASK, flexDirection: 'row', alignItems: 'center', gap: space.m, paddingHorizontal: space.l },
+  askBar: { height: ASK, flexDirection: 'row', alignItems: 'center', paddingLeft: space.l, paddingRight: space.xs },
+  askPress: { flex: 1, height: ASK, flexDirection: 'row', alignItems: 'center', gap: space.m },
   askText: { flex: 1, color: colors.textFaint, fontSize: type.size.body },
+  askMic: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.cardRaised, alignItems: 'center', justifyContent: 'center' },
 });

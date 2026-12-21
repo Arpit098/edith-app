@@ -1,5 +1,5 @@
 import { createStore } from '../../../core/store';
-import { createLaunch, launchAction } from '../launch';
+import { createLaunch, launchAction, MAX_PREFILL } from '../launch';
 import type { VoiceModel, VoicePhase, VoiceState } from '../voice';
 
 function setup(voice: Partial<VoiceState> = {}) {
@@ -8,7 +8,8 @@ function setup(voice: Partial<VoiceState> = {}) {
   const v = { store, start } as unknown as VoiceModel;
   const menu = createStore(false);
   const focus = createStore(false);
-  return { launch: createLaunch({ voice: v, menu, focus }), start, menu, focus, store };
+  const prefill = createStore<string | null>(null);
+  return { launch: createLaunch({ voice: v, menu, focus, prefill }), start, menu, focus, prefill, store };
 }
 
 describe('launchAction', () => {
@@ -18,6 +19,20 @@ describe('launchAction', () => {
 });
 
 describe('createLaunch', () => {
+  it('type with text (a tool on Home): the words go to the box, any link may carry them, capped; other actions ignore it', () => {
+    const t = setup();
+    t.launch('type', false, 'Remind me to ');
+    expect(t.prefill.get()).toBe('Remind me to ');
+    expect(t.focus.get()).toBe(true);
+    t.prefill.set(null);
+    t.launch('type', false, 'x'.repeat(MAX_PREFILL + 50));
+    expect(t.prefill.get()).toHaveLength(MAX_PREFILL);
+    t.prefill.set(null);
+    t.launch('listen', true, 'nope');
+    t.launch('type', false, '');
+    expect(t.prefill.get()).toBeNull();
+  });
+
   it('type: asks the composer for the box (keyboard up), with the menu closed', () => {
     const t = setup();
     t.menu.set(true);
