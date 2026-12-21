@@ -22,7 +22,7 @@ Change this file first, then the sides. Times in JSON are unix seconds; anything
   request carries `Bearer -` and gets a **401**: harmless, the app keeps its current bundle.
 - `updates.url` (build time) = `http://edith:8787/v1/updates/manifest`, using the MagicDNS name `edith`.
 
-## 2. Artifacts CI uploads (every successful run; the server takes them only from `main`)
+## 2. Artifacts CI uploads (every successful run; the server takes them only from `main` and `beta`, §8)
 
 The server lists runs with `gh run list --repo Arpit098/edith-app --workflow build-apk.yml --branch main
 --status success --json databaseId,headSha,createdAt` and downloads by artifact name with
@@ -205,8 +205,7 @@ At most the newest 10 updates are kept per runtimeVersion (only the newest is se
 - Each APK sends its own value as `expo-runtime-version`; the server matches it **exactly**. A JS bundle
   built from a commit whose native side differs has a different runtimeVersion and never reaches that
   APK. The app then shows "Update available" for the new APK instead.
-- `channel` is `main` (sent as `expo-channel-name`). Only `main` builds are collected; other channels
-  are a later addition.
+- `channel` is `main` or `beta` (sent as `expo-channel-name`, the one picked in Settings → Updates; §8).
 
 ## 5. What the app checks
 
@@ -268,3 +267,31 @@ The app, on that event or on its own check, shows a small "Update ready · Resta
 it hasn't shown before (remembered on the phone, keyed on the downloaded bundle's update id or the APK's
 versionCode), and `edith://settings/updates` opens Settings → Updates. An announcement that comes in
 during a check runs one more check after it.
+
+## 8. Update channels: main and beta (Arpit, 2026-12-21)
+
+Two channels, each a branch: **main** (the `main` branch, the stable app) and **beta** (the `beta`
+branch, for trying a bigger change such as a redesign before it reaches main).
+
+- **CI** builds on a push to either branch. The OTA bundle's `update.json` and manifest metadata carry
+  `channel` (`scripts/ota.js --channel`, `beta` for `refs/heads/beta`, else `main`). Release notes are
+  made for main pushes only; a beta build falls back to its commit subjects.
+- **The server** lists successful runs of each branch (config `branch`, default `main`, and
+  `beta_branch`, default `beta`) and tags every APK and update it collects with the channel of the
+  branch it came from (that wins over `update.json`'s). Local OTA builds keep their own (`main`).
+  Pruning keeps 5 APKs and 3 runtimeVersions **per channel**.
+- `GET /v1/app/latest?channel=main|beta`: the newest offered APK **of that channel** (no `channel`:
+  main, as before channels; anything else: 400). The answer has `channel`. `GET /v1/app/apk/{versionCode}`
+  serves an offered APK of either channel.
+- The manifest uses `expo-channel-name` (§1): only that channel's updates for the runtimeVersion.
+- **Announcements** (§7) follow the phone's channel: the one it last named on `/v1/app/latest` or
+  `expo-channel-name` (kept in `app-updates/phone-channel`). Each channel has its own record (`announced`
+  for main, `announced_beta`), so switching never announces what was already there. The event has `channel`.
+- **The app** keeps the choice on the phone (`app-update.channel`, Settings → Updates → Update channel),
+  reads it before its first check, sends it on `/v1/app/latest` and in `expo-channel-name`, and checks
+  right away when it changes.
+- **No downgrades:** Android won't install a lower versionCode over a higher one without an uninstall
+  (which loses the token and settings). versionCode is 1000 + the workflow's run number, shared by both
+  branches, so it only grows. The app offers an APK only when its versionCode is above the installed
+  one: back on main after a beta build, it waits for the next main build. A code update (OTA) is only
+  for its own runtimeVersion, so one built for main never runs on a beta APK with other native code.

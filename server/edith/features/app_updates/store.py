@@ -2,6 +2,8 @@
 
     index.json             what was collected: runs seen, APKs, updates, and what was announced
                            (app.update_available), written atomically
+    phone-channel          the update channel the phone last asked for ("main" or "beta"), so
+                           announcements follow it across restarts
     apks/<versionCode>.apk
     updates/<id>/          manifest.json, manifest.sig, update.json (served verbatim)
     assets/<sha256 hex>    every update's files, shared by content
@@ -24,8 +26,8 @@ import time
 
 log = logging.getLogger("edith.feature.app_updates")
 
-KEEP_APKS = 5
-KEEP_RUNTIMES = 3
+KEEP_APKS = 5           # per channel
+KEEP_RUNTIMES = 3       # per channel
 KEEP_PER_RUNTIME = 10   # updates kept per runtimeVersion (only the newest is served; a bound on disk use)
 CHUNK = 1024 * 1024
 HEX = set("0123456789abcdef")
@@ -69,6 +71,11 @@ def normalize_cert(value):
     return (value or "").replace(":", "").replace(" ", "").lower()
 
 
+def channel_of(record):
+    """A collected APK's or update's channel; records from before channels are main's."""
+    return record.get("channel") or "main"
+
+
 class Store:
     def __init__(self, root):
         self.root = root
@@ -92,6 +99,13 @@ class Store:
         index.setdefault("updates", {})
         self.index = index
         self.assets = self._asset_map(index)
+        self._channel_file = os.path.join(root, "phone-channel")
+        self._channel_lock = threading.Lock()
+        try:
+            with open(self._channel_file) as f:
+                self.phone_channel = f.read().strip() or "main"
+        except OSError:
+            self.phone_channel = "main"
 
     # ---- reading (any thread) ----
 
@@ -135,13 +149,24 @@ class Store:
         for path in old:
             shutil.rmtree(path, ignore_errors=True)
 
+    def set_phone_channel(self, channel):
+        """The channel the phone asked for (any thread; a separate file, so the index stays the job's)."""
+        with self._channel_lock:
+            if channel == self.phone_channel:
+                return
+            tmp = f"{self._channel_file}.tmp-{os.getpid()}-{threading.get_ident()}"
+            with open(tmp, "w") as f:
+                f.write(channel)
+            os.replace(tmp, self._channel_file)
+            self.phone_channel = channel
+
     def update_file(self, update_id, name):
         return os.path.join(self.update_dir, update_id, name)
 
     def newest_update(self, runtime_version, channel, platform="android"):
         best = None
         for u in self.index["updates"].values():
-            if (u["runtimeVersion"], u["channel"], u["platform"]) == (runtime_version, channel, platform):
+            if (u["runtimeVersion"], channel_of(u), u["platform"]) == (runtime_version, channel, platform):
                 if best is None or u["createdAt"] > best["createdAt"]:
                     best = u
         return best
@@ -167,9 +192,10 @@ class Store:
         if stale:
             self._commit(lambda ix: [ix["runs"].pop(r) for r in stale])
 
-    def set_announced(self, announced):
-        """What has been announced (app.update_available); kept in the index so a restart never repeats it."""
-        self._commit(lambda ix: ix.__setitem__("announced", announced))
+    def set_announced(self, announced, key="announced"):
+        """What has been announced (app.update_available); kept in the index so a restart never repeats it.
+        `key`: "announced" for main, "announced_<channel>" for another channel."""
+        self._commit(lambda ix: ix.__setitem__(key, announced))
 
     def update_apk(self, version_code, **fields):
         self._commit(lambda ix: ix["apks"][str(version_code)].update(fields))
@@ -180,7 +206,7 @@ class Store:
         os.makedirs(path)
         return path
 
-    def add_apk(self, run_id, folder, cert_pin):
+    def add_apk(self, run_id, folder, cert_pin, channel="main"):
         """Check an extracted edith-apk artifact. -> its apk.json record if it is offerable (the APK is
         then in place), or a reason string ("skipped: …") if it is fine but not offered. Raises
         Rejected if it is broken."""
@@ -204,20 +230,21 @@ class Store:
             raise Rejected(f"edith.apk does not match apk.json (sha256 {got[:12]}…, {got_size} bytes)")
         os.replace(apk, self.apk_path(version_code))
         record = {**meta, "versionCode": version_code, "size": size, "sha256": got, "run_id": int(run_id),
-                  "collected_at": time.time()}
+                  "channel": channel, "collected_at": time.time()}
         self._commit(lambda ix: ix["apks"].__setitem__(str(version_code), record))
         return record
 
-    def add_update(self, run_id, folder, source="ci"):
+    def add_update(self, run_id, folder, source="ci", channel=None):
         """Check an edith-ota artifact (extracted from CI, or built on edith: source "local", run_id 0)
-        and put it in place; -> its record. Raises Rejected."""
+        and put it in place; -> its record. `channel`: the channel of the branch it was collected
+        from (it wins over update.json's); None keeps update.json's (local builds). Raises Rejected."""
         meta = read_json(os.path.join(folder, "update.json"))
         manifest_path, sig_path = os.path.join(folder, "manifest.json"), os.path.join(folder, "manifest.sig")
         manifest = read_json(manifest_path)
         try:
             update_id, files = str(meta["id"]), list(meta["files"])
             record = {"id": update_id, "createdAt": float(meta["createdAt"]), "runtimeVersion": str(meta["runtimeVersion"]),
-                      "channel": str(meta["channel"]), "platform": str(meta["platform"]), "sha": meta.get("sha"),
+                      "channel": channel or str(meta["channel"]), "platform": str(meta["platform"]), "sha": meta.get("sha"),
                       "run_id": int(run_id), "source": source, "files": [],
                       "release_notes": meta.get("release_notes") if isinstance(meta.get("release_notes"), dict) else None}
         except (KeyError, TypeError, ValueError) as e:
@@ -261,15 +288,20 @@ class Store:
         return record
 
     def prune(self):
-        """Keep the newest KEEP_APKS APKs and the updates of the newest KEEP_RUNTIMES runtimeVersions
-        (at most KEEP_PER_RUNTIME each); delete the rest and the assets nothing uses any more."""
-        apks = sorted(self.index["apks"], key=int, reverse=True)
-        drop_apks = apks[KEEP_APKS:]
+        """Per channel, keep the newest KEEP_APKS APKs and the updates of the newest KEEP_RUNTIMES
+        runtimeVersions (at most KEEP_PER_RUNTIME each); delete the rest and the assets nothing uses any more."""
+        by_channel = {}
+        for v, a in self.index["apks"].items():
+            by_channel.setdefault(channel_of(a), []).append(v)
+        drop_apks = [v for vs in by_channel.values() for v in sorted(vs, key=int, reverse=True)[KEEP_APKS:]]
         by_runtime = {}
         for u in self.index["updates"].values():
-            by_runtime.setdefault(u["runtimeVersion"], []).append(u)
-        ranked = sorted(by_runtime.values(), key=lambda us: max(u["createdAt"] for u in us), reverse=True)
-        keep = {u["id"] for us in ranked[:KEEP_RUNTIMES]
+            by_runtime.setdefault((channel_of(u), u["runtimeVersion"]), []).append(u)
+        ranked = {}
+        for (channel, _), us in by_runtime.items():
+            ranked.setdefault(channel, []).append(us)
+        keep = {u["id"] for groups in ranked.values()
+                for us in sorted(groups, key=lambda us: max(u["createdAt"] for u in us), reverse=True)[:KEEP_RUNTIMES]
                 for u in sorted(us, key=lambda u: u["createdAt"], reverse=True)[:KEEP_PER_RUNTIME]}
         drop_updates = [i for i in self.index["updates"] if i not in keep]
         if not drop_apks and not drop_updates:

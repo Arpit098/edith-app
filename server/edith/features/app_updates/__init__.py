@@ -1,6 +1,9 @@
 """App updates (contracts/app-updates.md): collect the app's builds from GitHub and serve them.
 
-- A job lists successful build-apk.yml runs on main (gh), downloads only artifacts it has not seen
+- Channels (contracts/app-updates.md §8): "main" builds come from the main branch, "beta" builds
+  from the beta branch. Each collected APK and update carries its channel; the phone picks one
+  (GET /v1/app/latest?channel=, expo-channel-name) and is only offered that channel's builds.
+- A job lists successful build-apk.yml runs on each channel's branch (gh), downloads only artifacts it has not seen
   (edith-apk, edith-ota; one at a time), verifies every file's SHA-256 and keeps them under
   <state_dir>/app-updates (store.py). It runs every `interval` seconds (2 min); a failed pass is
   retried by the job runner with backoff. A pass whose run list hasn't changed makes that one gh call
@@ -10,12 +13,13 @@
 - Routes: GET /v1/updates/manifest and /v1/updates/assets/{sha256} (Expo Updates protocol v1),
   GET /v1/app/latest and /v1/app/apk/{versionCode} (Range resume). Files are streamed from disk.
 - Only release-signed APKs whose certificate matches the pinned `cert_sha256` are offered.
-- After each pass, a new offerable update is announced once on the bus as `app.update_available`
-  (contracts/app-updates.md §7; the notifications feature pushes it). What was announced is kept in
+- After each pass, a new offerable update on the phone's channel (the one it last asked for) is
+  announced once on the bus as `app.update_available` (contracts/app-updates.md §7; the
+  notifications feature pushes it). What was announced is kept in
   the index, so a restart never repeats it; the first pass on a store that has never announced only
   records what is there.
 
-Config [features.app_updates]: cert_sha256, repo, workflow, branch, interval, gh.
+Config [features.app_updates]: cert_sha256, repo, workflow, branch (main's), beta_branch, interval, gh.
 """
 import logging
 import os
@@ -28,7 +32,7 @@ from edith.common.paths import resolve
 from edith.core import ApiError, Context, Event, Feature, Response
 
 from .github import GhError, GitHub, MissingArtifact
-from .store import Rejected, Store, is_sha256, normalize_cert
+from .store import Rejected, Store, channel_of, is_sha256, normalize_cert
 
 log = logging.getLogger("edith.feature.app_updates")
 
@@ -67,6 +71,11 @@ def summary(notes, fallback):
     return " · ".join(items[:SUMMARY_ITEMS]) or fallback
 
 
+def announced_key(channel):
+    """Where the index keeps what was announced for a channel (main's key is the one from before channels)."""
+    return "announced" if channel == "main" else f"announced_{channel}"
+
+
 def announcement(kind, record, apk):
     """The app.update_available data for an OTA update `record` or an APK `apk` (contracts/app-updates.md §7)."""
     notes = release_notes(record.get("release_notes"))
@@ -76,7 +85,7 @@ def announcement(kind, record, apk):
     else:
         fallback = "A newer version of the app's code is ready"
         update_id = record["id"]
-    return {"kind": kind, "id": update_id, "versionName": apk["versionName"] if kind == "apk" else None,
+    return {"kind": kind, "id": update_id, "channel": channel_of(apk), "versionName": apk["versionName"] if kind == "apk" else None,
             "versionCode": apk["versionCode"] if kind == "apk" else None,
             "runtimeVersion": record["runtimeVersion"], "sha": record.get("sha"), "summary": summary(notes, fallback)}
 
@@ -87,6 +96,7 @@ def setup(ctx: Context) -> None:
     interval = float(cfg.get("interval", 120))  # an unchanged run list costs one `gh run list` and nothing else
     gh = GitHub(cfg.get("repo", "Arpit098/edith-app"), cfg.get("workflow", "build-apk.yml"), cfg.get("branch", "main"),
                 cfg.get("gh", "gh"))
+    channels = {"main": cfg.get("branch", "main"), "beta": cfg.get("beta_branch", "beta")}  # channel -> branch
     root = resolve(cfg).app_updates
     lock, holder = threading.Lock(), []
 
@@ -100,10 +110,18 @@ def setup(ctx: Context) -> None:
     def offerable(apk):
         return apk.get("signing") == "release" and (not pin or normalize_cert(apk.get("cert_sha256")) == normalize_cert(pin))
 
+    def channel_param(value):
+        """A channel the phone named; None (no value) is main. Unknown: a 400."""
+        channel = (value or "main").strip().lower()
+        if channel not in channels:
+            raise ApiError(400, f"unknown channel {value!r} (main or beta)")
+        return channel
+
     # ---- collecting ----
 
     def notes_for(s, record):
-        older = [a for v, a in s.index["apks"].items() if int(v) < record["versionCode"] and offerable(a)]
+        older = [a for v, a in s.index["apks"].items()
+                 if int(v) < record["versionCode"] and offerable(a) and channel_of(a) == channel_of(record)]
         base = max(older, key=lambda a: a["versionCode"])["sha"] if older else None
         try:
             return gh.subjects(base, record["sha"])
@@ -111,14 +129,14 @@ def setup(ctx: Context) -> None:
             log.warning("no commit notes for %s: %s", record["versionCode"], e)
             return []
 
-    def collect_one(s, run_id, kind):
+    def collect_one(s, run_id, kind, channel):
         folder = s.scratch(f"run-{run_id}-{kind}")
         try:
             gh.download(run_id, "edith-apk" if kind == "apk" else "edith-ota", folder)
             if kind == "ota":
-                s.add_update(run_id, folder)
+                s.add_update(run_id, folder, channel=channel)
                 return "collected"
-            result = s.add_apk(run_id, folder, pin)
+            result = s.add_apk(run_id, folder, pin, channel)
             if isinstance(result, str):
                 return result
             # Builds with release notes need no commit subjects from GitHub (one gh call saved).
@@ -159,7 +177,7 @@ def setup(ctx: Context) -> None:
             safe_announce(s)
 
     def collect_github(s):
-        runs = gh.runs()
+        runs = [{**r, "channel": channel} for channel, branch in channels.items() for r in gh.runs(branch)]
         if runs:
             s.forget_runs_before(min(r["id"] for r in runs))
         failed = []
@@ -168,7 +186,7 @@ def setup(ctx: Context) -> None:
                 if s.seen(run["id"], kind):
                     continue  # collected, missing or rejected before: never downloaded again
                 try:
-                    outcome = collect_one(s, run["id"], kind)
+                    outcome = collect_one(s, run["id"], kind, run["channel"])
                 except MissingArtifact:
                     outcome = "missing"
                 except Rejected as e:
@@ -192,9 +210,9 @@ def setup(ctx: Context) -> None:
         except Exception:
             log.exception("announcing app updates failed")
 
-    def announced_record(s):
-        """The index's `announced` as {apk: int, ota: [str]}, or None when absent or malformed (re-baselined)."""
-        known = s.index.get("announced")
+    def announced_record(s, channel):
+        """The channel's announced record as {apk: int, ota: [str]}, or None when absent or malformed (re-baselined)."""
+        known = s.index.get(announced_key(channel))
         if not isinstance(known, dict) or not isinstance(known.get("ota"), list):
             return None
         apk = known.get("apk")
@@ -212,15 +230,19 @@ def setup(ctx: Context) -> None:
           Not collected yet (a later pass brings it): nothing is announced or recorded. Collected: only
           the OTA is announced (nothing if it already was), as nothing needs installing. Missing or
           rejected: the APK is announced. Either way both are recorded, so each update goes at most once.
+        Only the phone's channel (the one it last asked for) is announced; each channel keeps its own
+        record, so a channel the phone switches to starts from what it has, quietly.
         The record is written before publishing: a crash in between loses one push, never repeats it."""
-        apks = [a for a in s.index["apks"].values() if offerable(a)]
+        channel = s.phone_channel if s.phone_channel in channels else "main"
+        key = announced_key(channel)
+        apks = [a for a in s.index["apks"].values() if offerable(a) and channel_of(a) == channel]
         if not apks:
             return
         newest = max(apks, key=lambda a: a["versionCode"])
-        ota = s.newest_update(newest["runtimeVersion"], "main")
-        known = announced_record(s)
+        ota = s.newest_update(newest["runtimeVersion"], channel)
+        known = announced_record(s, channel)
         if known is None:  # never announced (or a broken record): what is here is the baseline, not news
-            s.set_announced({"apk": newest["versionCode"], "ota": [ota["id"]] if ota else []})
+            s.set_announced({"apk": newest["versionCode"], "ota": [ota["id"]] if ota else []}, key)
             return
         seen_ota = known["ota"]
         new_apk = newest["versionCode"] > known["apk"]
@@ -244,7 +266,7 @@ def setup(ctx: Context) -> None:
             data = announcement("ota", ota, newest)
         if new_ota:
             seen_ota.append(ota["id"])
-        s.set_announced({"apk": max(newest["versionCode"], known["apk"]), "ota": seen_ota[-ANNOUNCED_OTA_KEEP:]})
+        s.set_announced({"apk": max(newest["versionCode"], known["apk"]), "ota": seen_ota[-ANNOUNCED_OTA_KEEP:]}, key)
         if data is None:
             return
         log.info("announcing %s update %s", data["kind"], data["id"])
@@ -267,7 +289,10 @@ def setup(ctx: Context) -> None:
             raise ApiError(400, f"unsupported platform {platform!r}")
         audit = expo_audit(h)
         protocol = {"expo-protocol-version": "1", "expo-sfv-version": "0", "cache-control": "private, max-age=0"}
-        update = store().newest_update(runtime, h.get("expo-channel-name", "main"))
+        channel = (h.get("expo-channel-name") or "main").strip().lower()
+        if channel in channels:  # expo-updates asks at every app start: the phone's channel, kept fresh
+            store().set_phone_channel(channel)
+        update = store().newest_update(runtime, channel)
         if not update or update["id"] == h.get("expo-current-update-id"):
             return Response(204, protocol, audit=audit)
         try:
@@ -295,13 +320,15 @@ def setup(ctx: Context) -> None:
         return [a for a in store().index["apks"].values() if offerable(a)]
 
     def latest(req):
-        apks = offered()
+        channel = channel_param((req.get("query") or {}).get("channel"))
+        store().set_phone_channel(channel)
+        apks = [a for a in offered() if channel_of(a) == channel]
         if not apks:
             raise ApiError(404, "no app build yet")
         apk = max(apks, key=lambda a: a["versionCode"])
         notes = release_notes(apk.get("release_notes"))
         text = plain_notes(notes) if has_items(notes) else "\n".join((apk.get("notes") or [])[:20])
-        return {**{k: apk.get(k) for k in OFFERED}, "notes": text, "release_notes": notes,
+        return {**{k: apk.get(k) for k in OFFERED}, "channel": channel, "notes": text, "release_notes": notes,
                 "url": f"/v1/app/apk/{apk['versionCode']}"}
 
     def apk_file(req):
