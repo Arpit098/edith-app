@@ -17,13 +17,13 @@ import wakeword from './wakeword';
 import widgets from './widgets';
 
 export const features: FeatureModule[] = [
+  sessions, // Home first: the app opens on it; then Conversations
   liveSession,
-  sessions,
   approvals,
   backup, // the backup AI's pill while Claude is at its limit
   commands,
   appUpdate,
-  appearance, // Settings → Appearance: themes, bubble colours, background, glass
+  appearance, // Settings → Background
   claudeAccounts,
   liveStatus,
   notifications,

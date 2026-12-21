@@ -17,7 +17,8 @@ export interface SessionsModel {
   refresh(): Promise<void>;
   /** Each returns a short message for a toast, or null. */
   resume(id: string): Promise<string | null>;
-  newSession(): Promise<string>;
+  /** A fresh conversation: `ok` once it started; `message` for a toast either way. */
+  newSession(): Promise<{ ok: boolean; message: string }>;
   rename(id: string, title: string): Promise<string | null>;
   dispose(): void;
 }
@@ -112,11 +113,11 @@ export function createSessionsModel(bus: EventBus, api: Api, notify: (text: stri
     },
     async newSession() {
       try {
-        if ((await api.newSession()) === 'busy') return "EDITH is in the middle of a task. Stop it first, then start a new one.";
+        if ((await api.newSession()) === 'busy') return { ok: false, message: 'EDITH is in the middle of a task. Stop it first, then start a new one.' };
         void refresh();
-        return '🆕 Fresh conversation started';
+        return { ok: true, message: '🆕 Fresh conversation started' };
       } catch (e) {
-        return `Couldn't start one: ${message(e)}`;
+        return { ok: false, message: `Couldn't start one: ${message(e)}` };
       }
     },
     async rename(id, title) {

@@ -71,7 +71,7 @@ async function mount(links: LaunchLinks | null = null) {
   await act(async () => {
     r = create(
       <SafeAreaProvider initialMetrics={METRICS}>
-        <Shell loaded={loaded} connection={ctx.connection} meter={null} links={links} />
+        <Shell loaded={loaded} connection={ctx.connection} links={links} />
       </SafeAreaProvider>,
     );
   });
@@ -79,7 +79,7 @@ async function mount(links: LaunchLinks | null = null) {
 }
 
 describe('Shell', () => {
-  it('asks for the server first, then shows the live view', async () => {
+  it('asks for the server first, then opens on Home; the live view is one tap away', async () => {
     const { ctx, r, loaded } = await mount();
     await act(() => ctx.connection.load());
     expect(texts(r)).toContain('Connect to EDITH');
@@ -90,13 +90,20 @@ describe('Shell', () => {
       await flush();
     });
     const t = texts(r);
-    // The home screen's title (plans/ui-next.md §2): off-white text with the soft blue glow.
+    // The home screen's title (plans/ui-next.md §2), over Home: the greeting and its cards.
     expect(r.root.findAll((n) => n.type === Text && n.props.accessibilityRole === 'header' && n.props.children === 'E.D.I.T.H')).not.toHaveLength(0);
     // The status chip on the left: connection and EDITH's state, in its label.
     expect(r.root.findAll((n) => n.props?.accessibilityLabel === 'Connected. EDITH: Idle. Show details' && typeof n.props.onPress === 'function')).not.toHaveLength(0);
-    expect(t).toContain('from history');
-    expect(t).not.toContain('Sessions'); // no tab bar: the other screens are in the menu
+    expect(t).toContain('How can I help you today?');
+    expect(t).toContain('New conversation');
+    expect(t).not.toContain('Conversations'); // no tab bar: the other screens are in the menu
     expect(r.root.findAll((n) => n.props.accessibilityLabel === 'Menu' && typeof n.props.onPress === 'function')).not.toHaveLength(0);
+    // The Ask bar opens the chat.
+    await act(async () => {
+      r.root.findAll((n) => n.props.accessibilityLabel === 'Ask EDITH anything' && typeof n.props.onPress === 'function')[0]!.props.onPress();
+      await flush();
+    });
+    expect(texts(r)).toContain('from history');
 
     await act(async () => {
       ctx.transport.emit(ev('message.user', { text: 'check the disk' }, { origin: 'telegram' }));
@@ -161,8 +168,8 @@ describe('Shell', () => {
     expect(title()).toMatchObject({ left: 100, right: 100, textAlign: 'center' });
     // Another page: its title stays hidden until its own width is measured (not the last one's).
     await press('Menu');
-    await press('Sessions');
-    const sessions = () => StyleSheet.flatten(r.root.findAll((n) => n.type === Text && n.props.accessibilityRole === 'header' && n.props.children === 'Sessions')[0]!.props.style);
+    await press('Conversations');
+    const sessions = () => StyleSheet.flatten(r.root.findAll((n) => n.type === Text && n.props.accessibilityRole === 'header' && n.props.children === 'Conversations')[0]!.props.style);
     expect(sessions().opacity).toBe(0);
     await layout('header-title-measure', { x: 0, width: 120 });
     expect(sessions()).toMatchObject({ left: 100, right: 100, textAlign: 'center' });
@@ -197,7 +204,7 @@ describe('Shell', () => {
 
     await act(async () => finishFontLoad());
     const title = font(header('E.D.I.T.H'));
-    expect(title).toMatchObject({ fontFamily: 'Michroma', fontSize: 18, fontWeight: '400', color: before.color, textShadowColor: before.textShadowColor });
+    expect(title).toMatchObject({ fontFamily: 'Michroma', fontSize: 18, fontWeight: '400', color: before.color });
     expect(header('E.D.I.T.H').props.maxFontSizeMultiplier).toBe(1.3);
     // The hidden measuring copy uses the same font, so the header layout (headerTitle.ts) sees its real width.
     expect(font(measure())).toMatchObject({ fontFamily: 'Michroma', fontSize: 18 });
@@ -248,16 +255,16 @@ describe('Shell', () => {
       const { r, loaded, press, items, find, title } = await connected();
       expect(items()).toHaveLength(0); // closed: not even mounted
       await press('Menu');
-      expect(items().map((n) => n.props.accessibilityLabel)).toEqual(['Live, current screen', 'Sessions', 'Tools', 'Settings']);
+      expect(items().map((n) => n.props.accessibilityLabel)).toEqual(['Home, current screen', 'Conversations', 'Live', 'Tools', 'Settings']);
       expect(items()[0]!.props.accessibilityState).toEqual({ selected: true });
       expect(find('Close the menu')).toBeTruthy(); // the button says it closes now
 
-      await press('Sessions');
+      await press('Conversations');
       expect(title()).toBe('sessions');
       expect(items()).toHaveLength(0); // closed after picking
 
       await press('Menu');
-      expect(items().find((n) => n.props.accessibilityState?.selected)?.props.accessibilityLabel).toBe('Sessions, current screen');
+      expect(items().find((n) => n.props.accessibilityState?.selected)?.props.accessibilityLabel).toBe('Conversations, current screen');
       act(() => r.unmount());
       loaded.cleanup();
     });
@@ -278,7 +285,7 @@ describe('Shell', () => {
       });
       expect(handled).toBe(true);
       expect(items()).toHaveLength(0);
-      expect(title()).toBe('live'); // still where it was
+      expect(title()).toBe('home'); // still where it was
       act(() => r.unmount());
       loaded.cleanup();
     });

@@ -247,69 +247,40 @@ the BLS Polymers allotment at 19:00 and tell me the result". (Asked for 2026-10-
 - **Done when:** a task set for +2 min runs on its own, its answer arrives in Telegram, a
   repeating task fires on schedule, and `/tasks` and `task.py cancel` work.
 
-### 4.11 Design: Liquid Glass theme, logo and Live Alerts (asked for 2026-10-29)
-Arpit wants the app to look like Apple's new **Liquid Glass** interface (macOS Tahoe 26): black
-and grey, translucent frosted panels, and edges that catch the light. EDITH's states should also
-show in the phone's "dynamic island".
+### 4.11 Design: Graphite look, Home, logo and Live Alerts (asked for 2026-10-29, redesigned 2026-12-21)
+**Redesign (Arpit, 2026-12-21, from a reference image):** the Liquid Glass design is gone from
+`main`'s line of work; it is kept, untouched, on the **`glass-design`** branch. The app now looks
+like the reference: flat, opaque dark-grey surfaces, white text and a white accent pill.
 
-- **Theme:** dark only to begin with: near-black background, grey glass surfaces, white text, and
-  the logo's soft blue as the one accent colour.
-  - Android can't refract light the way Apple's glass does. We approximate it with real-time blur
-    (`RenderEffect`, Android 12+) behind translucent layers, a thin light edge (a gradient border)
-    and a subtle inner highlight.
-  - Without blur (older Android, or battery saver) it falls back to flat translucent grey.
-  - Tokens live in one theme module (`app/src/core/theme/`: colours, glass levels, radii, motion).
-    Screens use the tokens and no raw colours, so each feature keeps its own look in step.
-  - Blur only on a few large surfaces (header, cards, sheets), never in lists, to keep
-    scrolling at 60 fps and spare the battery.
-- **Real Liquid Glass (asked for 2026-10-30):** a native `GlassView` in our module
-  `android-modules/edith-glass`, by Android version:
-  - **Android 13+:** `RenderEffect.createRuntimeShaderEffect` with an AGSL shader of our own over
-    the blurred backdrop. The shader does lens refraction (the backdrop bends towards the rim of the
-    rounded shape), chromatic dispersion at the rim, a specular highlight from the top-left, and
-    blur plus a little extra saturation inside.
-  - **Android 12:** blur and saturation only (`createBlurEffect` chained with a colour matrix).
-  - **Below 12, or in battery saver:** the flat translucent fallback.
-  - Where it goes: chrome surfaces only (header, the navigation menu, composer, sheets, the floating mic),
-    never list rows or bubbles.
-  - How it works: the backdrop is the screen content's display list, recorded into a `RenderNode`
-    (no bitmap copies). The glass redraws only when the content draws (a pre-draw listener), never
-    on a timer.
-  - The same module reports battery saver (`PowerManager`, plus its change broadcast).
-  - Any open-source shader code we use is credited in the module's README with its MIT or Apache
-    licence. The shader we use now is our own.
-- **Liquid motion (Reanimated, all on the UI thread):**
-  - navigation is a hamburger at the top right of the header (asked for 2026-10-30, replacing the
-    bottom tab bar); its glass drop-down sheet grows out of the button and shrinks back on springs;
-  - sheets grow out of the control that opened them;
-  - controls squish slightly when pressed;
-  - the composer (asked for 2026-10-31) is three glass pieces with gaps: a round menu button (2×2
-    dots), the message pill (mic inside) and a round send button; the menu button's frosted panel
-    (Camera, Gallery, Audio file, Record, Commands) grows out of it. Glass can carry a specular rim
-    (bright top-left and bottom-right), used by the composer and its menu for now;
-  - popups (menus, the status card, asked for 2026-10-31) are clear Liquid Glass with no background
-    of their own: a light blur, a very faint tint and a thin bend at the edge (6–8 dp, like all
-    glass). Their labels and icons carry a dark halo and a heavier weight instead of a scrim; only
-    the flat fallback keeps a tinted pane. All from JS (OTA);
-  - new bubbles settle in on a spring;
-  - the "working" indicator is a morphing glass blob;
-  - the header (asked for 2026-10-31, plans/ui-next.md): "E.D.I.T.H" in the centre with a soft
-    static glow in the logo's blue; on the left a status chip (connection dot, the thinking bubble,
-    the turn's elapsed time while working) that opens the status card; the hamburger on the right.
-    The old status pill is gone. The thinking bubble is an iridescent orb in the icon's colours
-    whose rim wobbles and whose inner bands swirl while EDITH works (a still frame when idle);
-  - swipe a message right to reply to it (2026-10-31): a quote bar above the composer, the quote
-    on the sent bubble (tap to jump to the original), and the quote in Claude's prompt. The light
-    haptic needs a native release (VIBRATE is blocked; `performHapticFeedback` would need no
-    permission): a later follow-up.
-  - With Android's "Remove animations" setting on, everything jumps straight to its end state.
-- **Performance:** frame times are measured by the module (`FrameMetrics`: p50/p95/p99, janky
-  frames) while scrolling and switching tabs, with the glass on and off. The target is 60–120 fps
-  (the 13R's 120 Hz) with no extra janky frames from the glass. Numbers from an emulator are labelled
-  as such, and device numbers come from a readout in Settings → About.
-- **Before merge:** screenshots of the main screens and a short screen recording (tab switch,
-  scrolling under the glass, a sheet) go to Arpit for approval.
-- **Logo:** Arpit's image (`app/assets/brand/edith-logo-source.jpg`: glowing blue and white glass rings
+- **Graphite look:** near-black background, opaque grey surfaces (`ui/Surface`: `surface` for the
+  header, menus, sheets and composer; `card` for cards and rows; `raised` for one that stands out),
+  a hairline edge, white text, and white pills with dark text for the main action (New chat, Send).
+  No blur or translucency anywhere, so text always reads at 4.5:1 (tested on every surface) and
+  nothing costs GPU per frame. Tokens live in `app/src/core/theme/`; screens never use raw colours.
+- **Customisation:** only the background stays (Settings → App → Background: the app's own glows,
+  plain, sweep, horizon, dots, grid, the gradient presets, "Custom…" gradients and Arpit's photos,
+  dimmed further where text needs it). Themes, accent colours, bubble colours and the glass amount
+  are removed; a stored choice from before keeps its background and drops the rest.
+- **Home** (the app opens here): "Good morning/afternoon/evening, Arpit" and "How can I help you
+  today?", two big cards (New conversation; Continue the current one), the five most recent
+  conversations, and an "Ask EDITH anything…" bar that opens the chat ready to type.
+- **Conversations:** a search box, the conversations grouped by day (Today, Yesterday, Previous 7
+  days, Older), rename in place, and a white "New chat" pill. Picking or starting one opens the chat.
+- **Chat:** flat bubbles (Arpit's lighter grey on the right, EDITH's darker on the left), and a
+  composer as in the reference: a round attach button (it opens the menu: Camera, Gallery, Audio
+  file, Document, Record, Commands) and one pill with the box, Stop while EDITH works, the mic and a
+  white round Send.
+- **Widgets:** the home-screen EDITH bar and last-message card are flat opaque pills too.
+- **Motion (Reanimated, all on the UI thread):** the hamburger's menu and the composer's menu grow
+  out of their buttons on springs; controls squish slightly when pressed; new bubbles settle in on
+  a spring; with "Remove animations" on, everything jumps to its end state.
+- **Header:** "E.D.I.T.H" in the centre (Michroma), the status chip on the left (connection, the
+  thinking orb, the turn's elapsed time) opening the status card, the hamburger on the right.
+- **Swipe a message right to reply to it** (2026-10-31): a quote bar above the composer, the quote
+  on the sent bubble (tap to jump to the original), and the quote in Claude's prompt.
+- **Before merge:** screenshots of Home, Conversations, the chat and Settings → Background go to
+  Arpit for approval (the `screens` workflow on an emulator).
+- **Logo:** Arpit's image (`app/assets/brand/edith-logo-source.jpg`: glowing blue and white rings
   on near-black) becomes the launcher icon (adaptive foreground and background, plus a monochrome
   version for themed icons) and the splash screen. The source is 838 px, which is enough for
   launcher icons; ask Arpit for a larger or vector version if the splash looks soft.
@@ -398,7 +369,7 @@ on edith's ARM64.
 | **0. Plan** | This plan; private repo created | Arpit approves the plan |
 | **1. Server** | Tailscale on edith; bridge split into edith-core + Telegram + App API (same service); **reminders, Gmail and Calendar code moved into edith-app (§4.9)**; whisper.cpp built and benchmarked; whisper-server on localhost | `curl` over Tailscale can send a message, stream the live session, list/switch sessions, approve a permission and transcribe a WAV. `/reminders`, `/mail`, `/today`, `/brief` run from the repo code. **Telegram works exactly as before**; `server/legacy/` is empty |
 | **2. App v1** | RN app: connect (address + token), live session view, text send, stop, sessions, approvals, and the **Tools grid screen** (tiles from features' `tool`); Actions builds a signed APK | Arpit installs the APK and runs a full task from the phone while watching it live |
-| **2b. Design** | Liquid Glass theme, new logo as icon and splash, EDITH states in Live Alerts (§4.11) | Arpit approves the screenshots; the release APK has the new look; a task shows live in the Live Alerts pill on the 13R |
+| **2b. Design** | Liquid Glass theme (replaced by Graphite and Home, 2026-12-21), new logo as icon and splash, EDITH states in Live Alerts (§4.11) | Arpit approves the screenshots; the release APK has the new look; a task shows live in the Live Alerts pill on the 13R |
 | **3. Voice & triggers** | Push-to-talk → whisper → send; TTS of voice summaries; `[voice]` output-style rule (applied in Phase 1); listening overlay with VAD end-of-speech; **default-assistant role (power button + earbud button)**; **home-screen widget** | Long-press power → "check the server disk space" → spoken answer, under ~10 s plus task time. Same from the widget and the earbuds |
 | **4. Wake word (optional toggle)** | Trained `hey_edith` model; WakeWordService behind the Settings toggle (off by default) with sound gate | Triggers reliably across the room; under 1 false wake per hour; battery cost measured while on |
 | **5. Notifications & polish** | ntfy notifications; polish | EDITH replaces Google Assistant in daily use |
