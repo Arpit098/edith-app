@@ -1,5 +1,5 @@
 // Navigation (Arpit's request, replacing the bottom tab bar): a hamburger at the top right of the
-// header opens a glass drop-down sheet listing the main screens, the current one marked. It grows
+// header opens a drop-down sheet listing the main screens, the current one marked. It grows
 // out of the button on a spring and shrinks back into it; a tap outside or Android's back closes it.
 
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
@@ -7,8 +7,8 @@ import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
-import { colors, legibleText, motion, radius, space, type, useTheme } from '../core/theme';
-import { Glass } from '../ui/Glass';
+import { colors, motion, radius, space, type, useTheme } from '../core/theme';
+import { Surface } from '../ui/Surface';
 import { Icon } from '../ui/Icon';
 import { Squish, useReduceMotion } from '../ui/motion';
 
@@ -41,17 +41,15 @@ export interface NavMenuProps {
   items: MenuItem[];
   current: string | null; // the screen shown (null: a screen that isn't in the menu)
   top: number; // just under the header
-  backdrop: number | null; // what the sheet's glass bends
   onSelect: (name: string) => void;
   onClose: () => void;
 }
 
 /**
  * The sheet. It stays mounted until its closing spring has settled (then unmounts, so a closed
- * menu costs nothing). Its glass reuses a compiled lens shader (edith-glass keeps a small pool), so
- * opening it never compiles one again.
+ * menu costs nothing).
  */
-export function NavMenu({ open, items, current, top, backdrop, onSelect, onClose }: NavMenuProps) {
+export function NavMenu({ open, items, current, top, onSelect, onClose }: NavMenuProps) {
   const reduce = useReduceMotion();
   const { accentSoft } = useTheme();
   const [mounted, setMounted] = useState(open);
@@ -101,7 +99,7 @@ export function NavMenu({ open, items, current, top, backdrop, onSelect, onClose
     <View style={StyleSheet.absoluteFill} pointerEvents={open ? 'box-none' : 'none'}>
       <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close the menu" importantForAccessibility="no" />
       <Animated.View style={[styles.sheetSlot, { top, transformOrigin: 'right top' }, sheet]}>
-        <Glass level="panel" backdrop={backdrop} radius={radius.l} rim style={styles.sheet}>
+        <Surface level="surface" radius={radius.l} style={styles.sheet}>
           <View accessibilityRole="menu">
             {items.map((item) => {
               const on = item.name === current;
@@ -114,14 +112,14 @@ export function NavMenu({ open, items, current, top, backdrop, onSelect, onClose
                   accessibilityLabel={on ? `${item.title}, current screen` : item.title}
                   accessibilityState={{ selected: on }}
                 >
-                  <Icon name={item.icon} size={22} color={colors.text} halo />
+                  <Icon name={item.icon} size={22} color={colors.text} />
                   <Text style={[styles.itemText, on && styles.itemTextOn]}>{item.title}</Text>
-                  {on ? <Icon name="check" size={18} color={colors.text} halo /> : null}
+                  {on ? <Icon name="check" size={18} color={colors.text} /> : null}
                 </Squish>
               );
             })}
           </View>
-        </Glass>
+        </Surface>
       </Animated.View>
     </View>
   );
@@ -133,8 +131,7 @@ const styles = StyleSheet.create({
   sheetSlot: { position: 'absolute', right: space.m, minWidth: 220 },
   sheet: { paddingVertical: space.xs },
   item: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: TOUCH + space.s, paddingHorizontal: space.l, marginHorizontal: space.xs, borderRadius: radius.m },
-  // Labels and icons at full opacity, a little heavier, each with the dark halo: the popup is clear
-  // glass with no pane behind them. The current screen is marked by the row's tint, weight and check.
-  itemText: { color: colors.text, fontSize: type.size.body, fontWeight: '600', flex: 1, ...legibleText },
+  // The current screen is marked by the row's tint, weight and check.
+  itemText: { color: colors.text, fontSize: type.size.body, fontWeight: '600', flex: 1 },
   itemTextOn: { fontWeight: '700' },
 });

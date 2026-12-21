@@ -6,8 +6,8 @@ import { FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from
 import type { Tool } from '../core/feature';
 import { colors, radius, space, type, useChrome, useTheme } from '../core/theme';
 import { Empty } from '../ui/Empty';
-import { Glass } from '../ui/Glass';
 import { Icon } from '../ui/Icon';
+import { Surface } from '../ui/Surface';
 
 const TILE_MIN = 104;
 const keyOf = (t: Tool) => t.screen;
@@ -36,11 +36,11 @@ export function ToolsScreen({ tools, open }: { tools: Tool[]; open: (screen: str
   );
 }
 
-/** A glass tile (flat: tiles sit in a list, so they don't blur). */
+/** A tile: an icon in a soft well and the tool's name, on a card. */
 const Tile = memo(function Tile({ tool, open }: { tool: Tool; open: (screen: string) => void }) {
   const theme = useTheme();
   return (
-    <Glass level="thin" radius={radius.l} style={styles.tile}>
+    <Surface level="card" radius={radius.l} style={styles.tile}>
       <Pressable style={styles.press} onPress={() => open(tool.screen)} android_ripple={{ color: colors.ripple }} accessibilityRole="button" accessibilityLabel={tool.title}>
         <View style={[styles.iconWell, { backgroundColor: theme.accentSoft }]}>
           <Icon name={tool.icon} size={28} color={theme.accent} />
@@ -49,7 +49,7 @@ const Tile = memo(function Tile({ tool, open }: { tool: Tool; open: (screen: str
           {tool.title}
         </Text>
       </Pressable>
-    </Glass>
+    </Surface>
   );
 });
 

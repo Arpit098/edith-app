@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  The EDITH bar (like the Google bar): a glass pill with the orb and the name on the left and three
+  The EDITH bar (like the Google bar): a flat pill with the orb and the name on the left and three
   buttons on the right. Only views RemoteViews allows (no plain View or Space).
 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"

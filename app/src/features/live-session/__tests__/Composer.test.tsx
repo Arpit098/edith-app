@@ -1,4 +1,4 @@
-// The composer: three glass pieces with the rim (menu, message pill with the mic, send), the same
+// The composer: the round attach button and one pill (the box, the mic and send), the same
 // send and voice behaviour as before, and the menu above the left button (attachments, Record and
 // the server's commands), which closes on a tap outside and on back.
 
@@ -7,7 +7,7 @@ import { AccessibilityInfo, Alert, BackHandler, Text, TextInput } from 'react-na
 
 import type { Command } from '../../../core/api';
 import { createStore } from '../../../core/store';
-import { ChromeContext, GlassContext } from '../../../core/theme';
+import { ChromeContext, MotionContext } from '../../../core/theme';
 import type { AttachmentsModel, DraftsState } from '../attachments';
 import { CLOSE_LABEL, MENU_LABEL } from '../ComposerMenu';
 import { toast } from '../../../ui/toast';
@@ -52,9 +52,9 @@ function render(f: ReturnType<typeof fakes>): ReactTestRenderer {
   act(() => {
     r = create(
       // Remove animations on: the menu opens and closes at once (the springs are tested in ui/motion).
-      <GlassContext.Provider value={{ mode: 'flat', View: null, reduceMotion: true }}>
+      <MotionContext.Provider value={{ reduceMotion: true }}>
         <LiveScreen model={f.model as unknown as LiveModel} voice={f.voice as unknown as VoiceModel} attach={f.attach as unknown as AttachmentsModel} menu={f.menu} reply={f.reply} />
-      </GlassContext.Provider>,
+      </MotionContext.Provider>,
     );
   });
   return r;
@@ -69,9 +69,9 @@ const press = (r: ReactTestRenderer, label: string) => {
 };
 const labels = (r: ReactTestRenderer, role: string) =>
   r.root.findAll((n) => n.props.accessibilityRole === role && typeof n.props.onPress === 'function', { deep: false }).map((n) => n.props.accessibilityLabel as string);
-// Glass surfaces (a memo component: matched by its props, outermost only).
-const glassIn = (r: ReactTestRenderer | ReactTestInstance) =>
-  ('root' in r ? r.root : r).findAll((n) => typeof n.props.level === 'string' && 'rim' in n.props, { deep: false });
+// Flat surfaces (ui/Surface, a memo component: matched by its props, outermost only).
+const surfacesIn = (r: ReactTestRenderer | ReactTestInstance) =>
+  ('root' in r ? r.root : r).findAll((n) => typeof n.type !== 'string' && typeof n.props.level === 'string' && 'radius' in n.props, { deep: false });
 const texts = (r: ReactTestRenderer) =>
   r.root
     .findAllByType(Text)
@@ -98,23 +98,21 @@ afterEach(() => {
 });
 
 describe('Composer', () => {
-  it('is three glass pieces with the rim: the menu button, the message pill with the mic, and send', () => {
+  it('is the round attach button and one message pill holding the box, the mic and send (Arpit’s reference)', () => {
     const r = render(fakes());
-    const pieces = glassIn(r).filter((g) => g.props.rim);
-    expect(pieces).toHaveLength(3);
-    // As in Arpit's reference: the pill exactly as tall as the round buttons, all fully round.
-    expect(pieces.map((g) => g.props.radius)).toEqual([26, 26, 26]);
-    expect(pieces.map((g) => g.props.level)).toEqual(['control', 'control', 'control']);
-    // The round buttons are flat glass (no live backdrop: fewer real-glass views move with the keyboard).
-    expect([pieces[0]!.props.backdrop, pieces[2]!.props.backdrop]).toEqual([null, null]);
-    expect('backdrop' in pieces[1]!.props).toBe(true);
+    const pieces = surfacesIn(r);
+    expect(pieces).toHaveLength(2);
+    // Flat and fully round: the attach button and the pill share one height.
+    expect(pieces.map((g) => g.props.radius)).toEqual([25, 25]);
+    expect(pieces.map((g) => g.props.level)).toEqual(['surface', 'surface']);
     expect(byLabel(r, MENU_LABEL)).toHaveLength(1);
     expect(byLabel(r, 'Talk to EDITH')).toHaveLength(1);
     expect(byLabel(r, 'Send')[0]!.props.accessibilityState).toMatchObject({ disabled: true }); // nothing to send yet
-    // The mic is inside the pill, next to the text box.
+    // The box, the mic and send are inside the pill.
     const pill = pieces[1]!;
     expect(pill.findAllByType(TextInput)).toHaveLength(1);
     expect(pill.findAll((n) => n.props.accessibilityLabel === 'Talk to EDITH')).not.toHaveLength(0);
+    expect(pill.findAll((n) => n.props.accessibilityLabel === 'Send')).not.toHaveLength(0);
   });
 
   it('sends what is typed, and talks with the mic', () => {
@@ -141,15 +139,15 @@ describe('Composer', () => {
     expect(toast).toHaveBeenCalledWith('Stopped');
   });
 
-  it('keeps the placeholder at just "Message", busy or idle', () => {
+  it('keeps the placeholder at "Ask EDITH anything…", busy or idle', () => {
     const f = fakes();
     const r = render(f);
     const box = () => r.root.findAllByType(TextInput).find((n) => n.props.accessibilityLabel === 'Message')!;
-    expect(box().props.placeholder).toBe('Message');
+    expect(box().props.placeholder).toBe('Ask EDITH anything…');
     act(() => f.model.store.set((s) => ({ ...s, main: 'busy' })));
-    expect(box().props.placeholder).toBe('Message');
+    expect(box().props.placeholder).toBe('Ask EDITH anything…');
     act(() => f.model.store.set((s) => ({ ...s, main: 'idle' })));
-    expect(box().props.placeholder).toBe('Message');
+    expect(box().props.placeholder).toBe('Ask EDITH anything…');
   });
 
   it('with only background work running: no Stop, a calm button that says what Stop would and would not cancel', async () => {
@@ -179,11 +177,11 @@ describe('Composer and the keyboard', () => {
   it("doesn't re-render when the keyboard opens: the screen's insets change, the composer's props don't", () => {
     const f = fakes();
     const screen = (bottom: number) => (
-      <GlassContext.Provider value={{ mode: 'flat', View: null, reduceMotion: true }}>
+      <MotionContext.Provider value={{ reduceMotion: true }}>
         <ChromeContext.Provider value={{ top: 52, bottom }}>
           <LiveScreen model={f.model as unknown as LiveModel} voice={f.voice as unknown as VoiceModel} attach={f.attach as unknown as AttachmentsModel} menu={f.menu} reply={f.reply} />
         </ChromeContext.Provider>
-      </GlassContext.Provider>
+      </MotionContext.Provider>
     );
     let r!: ReactTestRenderer;
     act(() => {
@@ -213,8 +211,8 @@ describe('Composer menu', () => {
     expect(focus.mock.calls[0]![1]).toBe('focus');
     const button = byLabel(r, CLOSE_LABEL).find((n) => n.props.accessibilityRole === 'button')!;
     expect(button.props.accessibilityState).toMatchObject({ expanded: true });
-    // The panel is frosted glass with the rim.
-    expect(glassIn(r).some((g) => g.props.level === 'panel' && g.props.rim)).toBe(true);
+    // The panel is a flat sheet.
+    expect(surfacesIn(r).some((g) => g.props.level === 'surface' && g.props.radius === 30)).toBe(true);
   });
 
   it('leaves out Record without voice input', () => {
@@ -338,9 +336,9 @@ describe('a link asking for the message box (the home-screen bar’s Type)', () 
     let r!: ReactTestRenderer;
     act(() => {
       r = create(
-        <GlassContext.Provider value={{ mode: 'flat', View: null, reduceMotion: true }}>
+        <MotionContext.Provider value={{ reduceMotion: true }}>
           <LiveScreen model={f.model as unknown as LiveModel} voice={f.voice as unknown as VoiceModel} attach={f.attach as unknown as AttachmentsModel} menu={f.menu} reply={f.reply} focus={focus} />
-        </GlassContext.Provider>,
+        </MotionContext.Provider>,
       );
     });
     const focusBox = input(r).instance.focus as jest.Mock; // React Native's TextInput mock

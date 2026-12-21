@@ -66,12 +66,12 @@ function useChatSummary() {
   return chatSummary(WORK_DETAILS.find((d) => d.id === id)?.name);
 }
 
-function Chip({ backdrop }: PanelProps) {
-  return model && connection ? <StatusChip model={model} connection={connection} open={status} backdrop={backdrop} /> : null;
+function Chip() {
+  return model && connection ? <StatusChip model={model} connection={connection} open={status} /> : null;
 }
 
-function Popup({ top, backdrop }: PanelProps) {
-  return model && connection ? <StatusPopup model={model} connection={connection} open={status} top={top} backdrop={backdrop} onSettings={openSettings} /> : null;
+function Popup({ top }: PanelProps) {
+  return model && connection ? <StatusPopup model={model} connection={connection} open={status} top={top} onSettings={openSettings} /> : null;
 }
 
 const liveSession: FeatureModule = {

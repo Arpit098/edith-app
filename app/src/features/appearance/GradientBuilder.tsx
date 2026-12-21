@@ -1,10 +1,10 @@
-// "Custom…": the gradient builder, for a background (2–4 stops, linear or radial, an intensity) or a
-// bubble (2 stops). Each stop's colour comes from a palette or the hue and brightness sliders; the
-// direction from 8 arrows or the angle slider. Every change goes to `onChange` at once, so the page's
-// preview shows the draft live; nothing is kept until Save.
+// "Custom…": the gradient builder for a background (2–4 stops, linear or radial, an intensity).
+// Each stop's colour comes from a palette or the hue and brightness sliders; the direction from 8
+// arrows or the angle slider. Every change goes to `onChange` at once, so the page's preview shows
+// the draft live; nothing is kept until Save.
 //
-// Readability isn't left to the colours picked: a background's stops are dimmed to its intensity's
-// cap and a bubble's tint is fitted for its text (core/theme), so any choice here stays at 4.5:1.
+// Readability isn't left to the colours picked: the stops are dimmed to the intensity's cap
+// (core/theme), so any choice here keeps text on it at 4.5:1.
 
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -17,7 +17,6 @@ import { Slider } from '../../ui/Slider';
 import { Heading, Hint, Labelled, Segment, shared, Swatch } from './parts';
 
 export interface GradientBuilderProps {
-  mode: 'background' | 'bubble';
   value: GradientSpec;
   onChange: (spec: GradientSpec) => void;
   onSave: () => void;
@@ -28,7 +27,7 @@ export interface GradientBuilderProps {
 
 type Hsv = ReturnType<typeof hexToHsv>;
 
-export function GradientBuilder({ mode, value: spec, onChange, onSave, onCancel, onDelete, title }: GradientBuilderProps) {
+export function GradientBuilder({ value: spec, onChange, onSave, onCancel, onDelete, title }: GradientBuilderProps) {
   const [picked, setPicked] = useState(0); // the stop being coloured
   // Each stop's hue, saturation and brightness as last set here: a colour alone loses its hue at
   // brightness 0 (black has none), so dragging brightness down and back up would turn it red.
@@ -40,7 +39,7 @@ export function GradientBuilder({ mode, value: spec, onChange, onSave, onCancel,
     return kept && hsvToHex(kept.h, kept.s, kept.v) === spec.stops[i] ? kept : hexToHsv(spec.stops[i]!);
   };
   const hsv = toneOf(at);
-  const most = mode === 'bubble' ? 2 : MAX_STOPS;
+  const most = MAX_STOPS;
   const change = (c: Partial<GradientSpec>) => onChange({ ...spec, ...c });
   const tone = (t: Hsv) => {
     setTones((list) => Object.assign([...list], { [at]: t }));
@@ -53,7 +52,7 @@ export function GradientBuilder({ mode, value: spec, onChange, onSave, onCancel,
   const intensity = (v: number) => change({ intensity: Math.round(v * 100) });
 
   return (
-    <View style={styles.box} testID={`builder-${mode}`}>
+    <View style={styles.box} testID="builder-background">
       <Text style={styles.title} accessibilityRole="header">
         {title}
       </Text>
@@ -123,8 +122,6 @@ export function GradientBuilder({ mode, value: spec, onChange, onSave, onCancel,
         <Slider value={spec.angle / 359} step={5 / 359} label="Angle" valueText={(v) => `${Math.round(v * 359)} degrees`} onMove={angle} onChange={angle} />
       </Labelled>
 
-      {mode === 'background' ? (
-        <>
           <Heading>Type</Heading>
           <View style={shared.segments} accessibilityRole="radiogroup">
             {(['linear', 'radial'] as const).map((k) => (
@@ -136,10 +133,6 @@ export function GradientBuilder({ mode, value: spec, onChange, onSave, onCancel,
             <Slider value={spec.intensity / 100} step={0.05} label="Intensity" onMove={intensity} onChange={intensity} />
           </Labelled>
           <Hint>Lower is darker. Bright colours are always dimmed enough for text to stay easy to read.</Hint>
-        </>
-      ) : (
-        <Hint>The text on these bubbles stays readable: the colours are toned down as much as needed.</Hint>
-      )}
 
       <View style={styles.actions}>
         <Button label="Save" variant="primary" small onPress={onSave} accessibilityLabel={`Save ${title.toLowerCase()}`} />

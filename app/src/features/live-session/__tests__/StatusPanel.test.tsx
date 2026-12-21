@@ -7,7 +7,7 @@ import { Text } from 'react-native';
 import { statusDetailsFrom } from '../../../core/api';
 import type { Connection } from '../../../core/connection';
 import { createStore } from '../../../core/store';
-import { GlassContext } from '../../../core/theme';
+import { MotionContext } from '../../../core/theme';
 import { ev, fakeContext } from '../../../testing/fakes';
 import { initialLive, reduce, type LiveModel } from '../model';
 import { StatusChip, StatusPopup } from '../StatusPanel';
@@ -79,10 +79,10 @@ async function mount(f: ReturnType<typeof fakes>): Promise<ReactTestRenderer> {
   let r!: ReactTestRenderer;
   await act(async () => {
     r = create(
-      <GlassContext.Provider value={{ mode: 'flat', View: null, reduceMotion: true }}>
+      <MotionContext.Provider value={{ reduceMotion: true }}>
         <StatusChip model={f.model} connection={f.connection as Connection} open={f.open} />
-        <StatusPopup model={f.model} connection={f.connection as Connection} open={f.open} top={60} backdrop={null} onSettings={f.onSettings} />
-      </GlassContext.Provider>,
+        <StatusPopup model={f.model} connection={f.connection as Connection} open={f.open} top={60} onSettings={f.onSettings} />
+      </MotionContext.Provider>,
     );
   });
   return r;

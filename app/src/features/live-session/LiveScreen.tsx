@@ -1,12 +1,12 @@
 import { memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { ActivityIndicator, Alert, Animated, FlatList, StyleSheet, Text, TextInput, View, type LayoutChangeEvent, type ViewToken } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, StyleSheet, Text, TextInput, View, type LayoutChangeEvent } from 'react-native';
 
 import type { Command } from '../../core/api';
 import { createStore, useStore, type Store } from '../../core/store';
 import { colors, radius, space, type, useChrome, useTheme, withAlpha } from '../../core/theme';
 import { Empty } from '../../ui/Empty';
 import { Gradient } from '../../ui/Gradient';
-import { Glass, GLASS_FADE_MS, GlassFadeContext, useBackdrop } from '../../ui/Glass';
+import { Surface } from '../../ui/Surface';
 import { Icon } from '../../ui/Icon';
 import { SettleIn, Squish, useReduceMotion } from '../../ui/motion';
 import { SwipeToReply } from '../../ui/SwipeToReply';
@@ -14,7 +14,6 @@ import { toast } from '../../ui/toast';
 import { ItemView, quoteLabel } from './ItemView';
 import { FileViewer, ReceivedContext } from './ReceivedFiles';
 import type { ReceivedModel } from './received';
-import { createLiquidRows } from './liquid';
 import { WorkCard, WorkDetailContext } from './WorkCard';
 import { DEFAULT_WORK_DETAIL, groupRows, type Row, type WorkDetail, type WorkGroup } from './work';
 import { needsArgs, sendStatus, summarize, tickOf, type Item, type LiveModel, type LiveState, type SendStatus, type Tick } from './model';
@@ -86,42 +85,6 @@ export function LiveScreen({ model, voice, attach, received = null, menu, reply,
   const reduce = useReduceMotion();
   const flash = useMemo(() => createStore<number | null>(null), []);
 
-  // Liquid glass bubbles (./liquid): chosen by what's in view, at most a few; each row reads its own
-  // id from the store, so a change re-renders only the rows it touches. While the list moves, their
-  // glass fades out (no re-blur per scroll frame) and back in when it stops.
-  const liquidRows = useMemo(() => createLiquidRows(), []);
-  const glassFade = useRef(new Animated.Value(1)).current;
-  const fadeGlass = useCallback(
-    (on: boolean) => {
-      Animated.timing(glassFade, { toValue: on ? 1 : 0, duration: reduce ? 0 : on ? GLASS_FADE_MS : GLASS_FADE_OUT_MS, delay: on && !reduce ? SETTLE_MS : 0, useNativeDriver: true }).start();
-    },
-    [glassFade, reduce],
-  );
-  const scroll = useMemo(
-    () => ({
-      // A drag starts it moving; a fling keeps it moving; it rests when the drag ends with no fling
-      // (the fade-in waits SETTLE_MS, which a fling starting cancels) or when the fling ends.
-      onScrollBeginDrag: () => {
-        liquidRows.moving(true);
-        fadeGlass(false);
-      },
-      onMomentumScrollBegin: () => {
-        liquidRows.moving(true);
-        fadeGlass(false);
-      },
-      onScrollEndDrag: () => {
-        liquidRows.moving(false);
-        fadeGlass(true);
-      },
-      onMomentumScrollEnd: () => {
-        liquidRows.moving(false);
-        fadeGlass(true);
-      },
-    }),
-    [liquidRows, fadeGlass],
-  );
-  const onViewableItemsChanged = useRef((info: { viewableItems: ViewToken<Row>[]; changed: ViewToken<Row>[] }) => liquidRows.viewable(info)).current;
-
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scrollRetry = useRef<{ timer: ReturnType<typeof setTimeout> | null; tries: number }>({ timer: null, tries: 0 });
   useEffect(
@@ -180,7 +143,6 @@ export function LiveScreen({ model, voice, attach, received = null, menu, reply,
       <SettleIn animate={index === 0 && Date.now() / 1000 - item.ts < FRESH_S}>
         <MessageRow
           item={item}
-          liquid={liquidRows.store}
           tick={item.kind === 'user' ? tickOf(item, turns) : null}
           status={item.kind === 'user' ? sendStatus(item, turns) : null}
           flash={flash}
@@ -191,18 +153,15 @@ export function LiveScreen({ model, voice, attach, received = null, menu, reply,
         />
       </SettleIn>
       ),
-    [onPress, onRetry, onReply, onQuote, flash, turns, liquidRows, busy, clockOffset, haptic],
+    [onPress, onRetry, onReply, onQuote, flash, turns, busy, clockOffset, haptic],
   );
   const loadOlder = useCallback(() => void model.loadOlder(), [model]);
   const chromeInsets = useChrome();
-  // The transcript is the backdrop of the composer and the status pill: it scrolls under them (and
-  // under the header), which bend and blur it. Inverted, so its visual top is paddingBottom.
-  const backdrop = useBackdrop();
+  // The transcript scrolls under the header and the composer. Inverted, so its visual top is paddingBottom.
   const [composerHeight, setComposerHeight] = useState(COMPOSER_HEIGHT);
   const onComposerLayout = useCallback((e: LayoutChangeEvent) => setComposerHeight(Math.round(e.nativeEvent.layout.height)), []);
   const below = chromeInsets.bottom + composerHeight;
-  // The newest row clears the composer with room to spare (its rim and the round buttons' glow sit
-  // a little above it); rows scrolled down under it fade out behind it.
+  // The newest row clears the composer with room to spare; rows scrolled down under it fade out behind it.
   const listInsets = useMemo(() => ({ paddingBottom: chromeInsets.top + space.s, paddingTop: below + space.l }), [chromeInsets.top, below]);
   const { bg } = useTheme();
   const fade = useMemo(() => [withAlpha(bg, 0), withAlpha(bg, 0.85)] as const, [bg]);
@@ -221,9 +180,8 @@ export function LiveScreen({ model, voice, attach, received = null, menu, reply,
   return (
     <ReceivedContext.Provider value={received}>
     <View style={styles.screen}>
-      <Transcript menu={menu} viewRef={backdrop.ref}>
+      <Transcript menu={menu}>
         {items.length ? (
-          <GlassFadeContext.Provider value={glassFade}>
           <WorkDetailContext.Provider value={detail}>
           <FlatList
             ref={list}
@@ -231,9 +189,6 @@ export function LiveScreen({ model, voice, attach, received = null, menu, reply,
             inverted // items are stored newest first: the newest sits at the bottom with no scroll-to-end
             keyExtractor={keyOf}
             renderItem={renderItem}
-            onViewableItemsChanged={onViewableItemsChanged}
-            viewabilityConfig={VIEWABILITY}
-            {...scroll}
             contentContainerStyle={[styles.list, listInsets]}
             initialNumToRender={15}
             maxToRenderPerBatch={10}
@@ -248,7 +203,6 @@ export function LiveScreen({ model, voice, attach, received = null, menu, reply,
             // and the header chip shows EDITH's state, so it only repeated them.
           />
           </WorkDetailContext.Provider>
-          </GlassFadeContext.Provider>
         ) : (
           // Outside the list: an inverted list would draw its empty component upside down.
           <View style={[styles.screen, { paddingTop: chromeInsets.top + space.s, paddingBottom: below }]}>
@@ -256,13 +210,12 @@ export function LiveScreen({ model, voice, attach, received = null, menu, reply,
           </View>
         )}
       </Transcript>
-      {/* Not in the glass's backdrop: the composer still blurs the rows themselves. */}
       <View style={[styles.fade, { height: below + space.l }]} pointerEvents="none" testID="composer-fade">
         <Gradient colors={fade} angle={180} style={StyleSheet.absoluteFill} />
       </View>
-      <ComposerMenu open={menu} bottom={below + space.xs} backdrop={backdrop.tag} attach={attach} voice={voice} loadCommands={loadCommands} onCommand={onCommand} />
+      <ComposerMenu open={menu} bottom={below + space.xs} attach={attach} voice={voice} loadCommands={loadCommands} onCommand={onCommand} />
       <View style={[styles.composerSlot, { bottom: chromeInsets.bottom }]} onLayout={onComposerLayout} pointerEvents="box-none">
-        <Composer model={model} voice={voice} attach={attach} backdrop={backdrop.tag} menu={menu} reply={reply} focus={focus} handle={draft} />
+        <Composer model={model} voice={voice} attach={attach} menu={menu} reply={reply} focus={focus} handle={draft} />
       </View>
       {received ? <FileViewer model={received} /> : null}
     </View>
@@ -272,16 +225,11 @@ export function LiveScreen({ model, voice, attach, received = null, menu, reply,
 
 const COMPOSER_HEIGHT = 60; // until the composer has measured itself
 const FRESH_S = 4; // a message this new (by its timestamp) arrived just now
-// A row counts as in view from its first pixel, at once: glass is assigned as it enters (./liquid).
-const VIEWABILITY = { itemVisiblePercentThreshold: 0, minimumViewTime: 0 };
-const GLASS_FADE_OUT_MS = 100; // as a drag starts: quick, it's about to move
-const SETTLE_MS = 80; // after a drag ends, wait this long for a fling to start before fading back in
 
 const MAX_SCROLL_TRIES = 3; // jumping to a quoted message that isn't measured yet
 
 interface RowProps {
   item: Item;
-  liquid: Store<ReadonlySet<number>>; // the ids whose bubbles are liquid glass now (./liquid)
   tick: Tick | null;
   status: SendStatus | null;
   flash: Store<number | null>;
@@ -297,24 +245,22 @@ interface RowProps {
  * values and stable callbacks (the swipe's own is made here, per item), so the memo holds; the
  * quote-jump mark is read from `flash` for this row's id only.
  */
-const MessageRow = memo(function MessageRow({ item, liquid: glassy, tick, status, flash, onPress, onRetry, onReply, onQuote, haptic }: RowProps) {
+const MessageRow = memo(function MessageRow({ item, tick, status, flash, onPress, onRetry, onReply, onQuote, haptic }: RowProps) {
   const id = item.id;
   const marked = useCallback((f: number | null) => f === id, [id]);
   const highlight = useStore(flash, marked);
-  const isGlass = useCallback((s: ReadonlySet<number>) => s.has(id), [id]);
-  const liquid = useStore(glassy, isGlass);
   const swiped = useCallback(() => onReply(item), [onReply, item]);
   if (item.kind === 'user') {
     return (
       <SwipeToReply onReply={swiped} onCatch={haptic}>
-        <ItemView item={item} liquid={liquid} onPress={onPress} tick={tick} status={status} onRetry={onRetry} onReply={onReply} onQuote={onQuote} highlight={highlight} />
+        <ItemView item={item} onPress={onPress} tick={tick} status={status} onRetry={onRetry} onReply={onReply} onQuote={onQuote} highlight={highlight} />
       </SwipeToReply>
     );
   }
   if (item.kind === 'assistant') {
     return (
       <SwipeToReply onReply={swiped} onCatch={haptic}>
-        <ItemView item={item} liquid={liquid} onPress={onPress} onReply={onReply} highlight={highlight} />
+        <ItemView item={item} onPress={onPress} onReply={onReply} highlight={highlight} />
       </SwipeToReply>
     );
   }
@@ -324,14 +270,14 @@ const MessageRow = memo(function MessageRow({ item, liquid: glassy, tick, status
 const selectLoadingOlder = (s: LiveState) => s.loadingOlder;
 
 /**
- * The transcript's view (the glass's backdrop). While the composer's menu is open TalkBack skips it,
+ * The transcript's view. While the composer's menu is open TalkBack skips it,
  * so swiping stays in the menu. Only this re-renders when the menu toggles: `children` is the same
  * element, so the list itself doesn't.
  */
-function Transcript({ menu, viewRef, children }: { menu: Store<boolean>; viewRef: (v: View | null) => void; children: ReactNode }) {
+function Transcript({ menu, children }: { menu: Store<boolean>; children: ReactNode }) {
   const open = useStore(menu, selectOpen);
   return (
-    <View ref={viewRef} collapsable={false} style={styles.screen} importantForAccessibility={open ? 'no-hide-descendants' : 'auto'}>
+    <View style={styles.screen} importantForAccessibility={open ? 'no-hide-descendants' : 'auto'}>
       {children}
     </View>
   );
@@ -365,7 +311,6 @@ interface ComposerProps {
   model: LiveModel;
   voice: VoiceModel;
   attach: AttachmentsModel;
-  backdrop: number | null;
   menu: Store<boolean>;
   reply: Store<Quote | null>;
   focus: Store<boolean>;
@@ -373,11 +318,12 @@ interface ComposerProps {
 }
 
 /**
- * Three glass pieces with gaps (Arpit's reference): the round menu button, the message pill (with
- * the mic, or Stop while EDITH works, inside on the right) and the round send button. Attachments
- * and errors sit on their own glass above. It never re-renders for the keyboard: its props don't change.
+ * As in Arpit's reference (21 Dec): a round attach button (it opens the composer's menu) and one
+ * message pill, "Ask EDITH anything…", with Stop while EDITH works, the mic, and a white round send
+ * button inside on the right. Attachments and errors sit on their own card above. It never
+ * re-renders for the keyboard: its props don't change.
  */
-const Composer = memo(function Composer({ model, voice, attach, backdrop, menu, reply, focus, handle }: ComposerProps) {
+const Composer = memo(function Composer({ model, voice, attach, menu, reply, focus, handle }: ComposerProps) {
   const busy = useStore(model.store, selectBusy);
   const background = useStore(model.store, selectBackground);
   const voicePhase = useStore(voice.store, selectVoicePhase);
@@ -475,15 +421,15 @@ const Composer = memo(function Composer({ model, voice, attach, backdrop, menu, 
   return (
     <View style={styles.composer}>
       {extras ? (
-        <Glass level="control" backdrop={backdrop} radius={radius.l} rim style={styles.extras}>
+        <Surface level="card" radius={radius.l} style={styles.extras}>
           {quote ? <ReplyBar quote={quote} onCancel={cancelReply} /> : null}
           {voiceError && !talking ? <Text style={styles.voiceError}>{voiceError}</Text> : null}
           <AttachmentBar attach={attach} />
-        </Glass>
+        </Surface>
       ) : null}
       <View style={styles.row}>
-        <RoundButton icon="dots" onPress={toggleMenu} disabled={talking} label={menuOpen ? CLOSE_LABEL : MENU_LABEL} expanded={menuOpen} />
-        <Glass level="control" backdrop={backdrop} radius={ROUND / 2} rim style={styles.pill}>
+        <RoundButton onPress={toggleMenu} disabled={talking} label={menuOpen ? CLOSE_LABEL : MENU_LABEL} expanded={menuOpen} />
+        <Surface level="surface" radius={ROUND / 2} style={styles.pill}>
           {talking ? (
             <VoiceBar voice={voice} onStop={stopTalking} />
           ) : (
@@ -494,7 +440,7 @@ const Composer = memo(function Composer({ model, voice, attach, backdrop, menu, 
                 value={text}
                 onChangeText={edit}
                 onFocus={closeMenu}
-                placeholder="Message"
+                placeholder="Ask EDITH anything…"
                 placeholderTextColor={colors.textFaint}
                 multiline
                 maxLength={8000}
@@ -507,55 +453,39 @@ const Composer = memo(function Composer({ model, voice, attach, backdrop, menu, 
                 <InlineButton icon="timer-sand" color={colors.textSecondary} onPress={stopBackground} label="Background work running" />
               ) : null}
               {canTalk ? <InlineButton icon="microphone-outline" color={colors.text} onPress={talk} busy={voicePhase === 'starting'} label="Talk to EDITH" /> : null}
+              <SendButton onPress={send} disabled={!canSend} busy={uploading} />
             </View>
           )}
-        </Glass>
-        <RoundButton icon="send" onPress={send} disabled={talking || !canSend} busy={uploading} label={uploading ? 'Send (waiting for the upload)' : 'Send'} />
+        </Surface>
       </View>
     </View>
   );
 });
 
-/**
- * A round glass button (the menu and send): the whole piece squishes when pressed. Flat glass with
- * the rim (no live backdrop): two fewer real-glass views moving while the keyboard animates; the
- * control level's flat colour matches the pill's frost. Its icon is drawn here, so its props are
- * plain values and the memo holds.
- */
-const RoundButton = memo(function RoundButton({
-  icon,
-  onPress,
-  disabled,
-  busy,
-  label,
-  expanded,
-}: {
-  icon: 'dots' | 'send';
-  onPress: () => void;
-  disabled?: boolean;
-  busy?: boolean;
-  label: string;
-  expanded?: boolean;
-}) {
-  const off = !!disabled || !!busy;
+/** The round attach button: it opens the composer's menu (camera, gallery, files, commands). */
+const RoundButton = memo(function RoundButton({ onPress, disabled, label, expanded }: { onPress: () => void; disabled?: boolean; label: string; expanded?: boolean }) {
+  return (
+    <Squish onPress={onPress} disabled={!!disabled} style={styles.round} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled, expanded }}>
+      <Surface level="surface" radius={ROUND / 2} style={styles.roundFace}>
+        <Icon name={expanded ? 'close' : 'paperclip'} size={ROUND_ICON} color={disabled ? colors.textFaint : colors.text} />
+      </Surface>
+    </Squish>
+  );
+});
+
+/** Send, inside the pill: a white circle with a dark arrow; dim until there's something to send. */
+const SendButton = memo(function SendButton({ onPress, disabled, busy }: { onPress: () => void; disabled: boolean; busy: boolean }) {
+  const off = disabled || busy;
   return (
     <Squish
       onPress={onPress}
       disabled={off}
-      style={styles.round}
+      style={[styles.send, off ? styles.sendOff : styles.sendOn]}
       accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled: off, busy: !!busy, expanded }}
+      accessibilityLabel={busy ? 'Send (waiting for the upload)' : 'Send'}
+      accessibilityState={{ disabled: off, busy }}
     >
-      <Glass level="control" backdrop={null} radius={ROUND / 2} rim style={styles.roundGlass}>
-        {busy ? (
-          <ActivityIndicator color={colors.textDim} />
-        ) : icon === 'dots' ? (
-          <DotGrid />
-        ) : (
-          <Icon name="send-outline" size={SEND_ICON} color={disabled ? colors.textFaint : colors.text} />
-        )}
-      </Glass>
+      {busy ? <ActivityIndicator color={colors.textDim} /> : <Icon name="arrow-up" size={SEND_ICON} color={off ? colors.textFaint : colors.accentText} />}
     </Squish>
   );
 });
@@ -588,27 +518,12 @@ function InlineButton({ icon, color, onPress, busy, label }: { icon: string; col
   );
 }
 
-/** The menu button's icon: four dots in a 2×2 grid. */
-function DotGrid() {
-  return (
-    <View style={styles.dots} accessible={false}>
-      <View style={styles.dot} />
-      <View style={styles.dot} />
-      <View style={styles.dot} />
-      <View style={styles.dot} />
-    </View>
-  );
-}
-
-// Proportions measured from Arpit's reference (an 82 px button): the pill is exactly as tall as the
-// round buttons, the gaps are 0.18 of that height, the 2×2 dots are 0.15 of it with 0.12 between,
-// the text is about 0.33 of it and the icons about half.
-const ROUND = 52; // the round buttons, and the pill's height on one line
-const GAP = 10;
-const DOT = 8;
-const DOT_GAP = 6;
-const PILL_ICON = 28;
-const SEND_ICON = 26;
+const ROUND = 50; // the attach button, and the pill's height on one line
+const GAP = 8;
+const PILL_ICON = 24;
+const ROUND_ICON = 22;
+const SEND = 36;
+const SEND_ICON = 20;
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
@@ -625,12 +540,13 @@ const styles = StyleSheet.create({
   replyClose: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   row: { flexDirection: 'row', alignItems: 'flex-end', gap: GAP },
   round: { width: ROUND, height: ROUND },
-  roundGlass: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  roundFace: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   pill: { flex: 1, minHeight: ROUND, justifyContent: 'center' },
-  pillRow: { flexDirection: 'row', alignItems: 'flex-end', paddingRight: space.s },
-  inline: { width: 44, height: ROUND, alignItems: 'center', justifyContent: 'center' },
+  pillRow: { flexDirection: 'row', alignItems: 'flex-end', paddingRight: (ROUND - SEND) / 2 },
+  inline: { width: 40, height: ROUND, alignItems: 'center', justifyContent: 'center' },
+  send: { width: SEND, height: SEND, borderRadius: SEND / 2, marginBottom: (ROUND - SEND) / 2, alignItems: 'center', justifyContent: 'center' },
+  sendOn: { backgroundColor: colors.accent },
+  sendOff: { backgroundColor: colors.cardRaised },
   voiceError: { color: colors.danger, fontSize: type.size.small, paddingHorizontal: space.m, paddingTop: space.s },
-  input: { flex: 1, color: colors.text, paddingLeft: space.l, paddingRight: space.s, paddingVertical: 14, fontSize: type.size.title, fontWeight: '500', maxHeight: 140, minHeight: ROUND },
-  dots: { width: 2 * DOT + DOT_GAP, flexDirection: 'row', flexWrap: 'wrap', gap: DOT_GAP },
-  dot: { width: DOT, height: DOT, borderRadius: DOT / 2, backgroundColor: colors.text },
+  input: { flex: 1, color: colors.text, paddingLeft: space.l, paddingRight: space.s, paddingVertical: 13, fontSize: type.size.body, maxHeight: 140, minHeight: ROUND },
 });

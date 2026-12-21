@@ -5,18 +5,18 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { StyleSheet } from 'react-native';
 import * as Reanimated from 'react-native-reanimated';
 
-import { GlassContext, type GlassSettings } from '../../core/theme';
+import { MotionContext, type MotionSettings } from '../../core/theme';
 import { Toggle, TOUCH } from '../Toggle';
 
 jest.setTimeout(30_000); // the first run transforms React Native
 
-const settings = (reduceMotion: boolean): GlassSettings => ({ mode: 'flat', View: null, reduceMotion });
+const settings = (reduceMotion: boolean): MotionSettings => ({ reduceMotion });
 
 function render(node: React.ReactElement, reduceMotion = false) {
   jest.spyOn(console, 'error').mockImplementation(() => {}); // react-test-renderer is deprecated in React 19
   let r!: ReactTestRenderer;
   act(() => {
-    r = create(<GlassContext.Provider value={settings(reduceMotion)}>{node}</GlassContext.Provider>);
+    r = create(<MotionContext.Provider value={settings(reduceMotion)}>{node}</MotionContext.Provider>);
   });
   return r;
 }
@@ -38,7 +38,7 @@ describe('Toggle', () => {
     expect(sw!.props.accessibilityState).toEqual({ checked: false, disabled: false });
     act(() => sw!.props.onPress());
     expect(changes).toEqual([true]);
-    act(() => r.update(<GlassContext.Provider value={settings(false)}><Toggle value onChange={(on) => changes.push(on)} label="Push" /></GlassContext.Provider>));
+    act(() => r.update(<MotionContext.Provider value={settings(false)}><Toggle value onChange={(on) => changes.push(on)} label="Push" /></MotionContext.Provider>));
     expect(switchOf(r)[0]!.props.accessibilityState).toEqual({ checked: true, disabled: false });
     act(() => switchOf(r)[0]!.props.onPress());
     expect(changes).toEqual([true, false]);
@@ -62,11 +62,11 @@ describe('Toggle', () => {
   it('slides with a spring, and jumps with "Remove animations" on', () => {
     const spring = jest.spyOn(Reanimated, 'withSpring');
     const r = render(<Toggle value={false} onChange={() => {}} label="x" />);
-    act(() => r.update(<GlassContext.Provider value={settings(false)}><Toggle value onChange={() => {}} label="x" /></GlassContext.Provider>));
+    act(() => r.update(<MotionContext.Provider value={settings(false)}><Toggle value onChange={() => {}} label="x" /></MotionContext.Provider>));
     expect(spring).toHaveBeenCalled();
     spring.mockClear();
     const still = render(<Toggle value={false} onChange={() => {}} label="x" />, true);
-    act(() => still.update(<GlassContext.Provider value={settings(true)}><Toggle value onChange={() => {}} label="x" /></GlassContext.Provider>));
+    act(() => still.update(<MotionContext.Provider value={settings(true)}><Toggle value onChange={() => {}} label="x" /></MotionContext.Provider>));
     expect(spring).not.toHaveBeenCalled();
   });
 

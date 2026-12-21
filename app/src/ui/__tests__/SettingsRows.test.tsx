@@ -25,8 +25,8 @@ const texts = (r: ReactTestRenderer) =>
     .map((t) => [t.props.children].flat(3).join(''))
     .join(' | ');
 const pressables = (r: ReactTestRenderer) => r.root.findAll((n) => typeof n.props.onPress === 'function' && n.props.accessibilityRole);
-/** The glass cards (ui/Glass, memoised: found by its props). */
-const glassOf = (r: ReactTestRenderer) => r.root.findAll((n) => typeof n.type !== 'string' && n.props.level === 'regular' && 'rim' in n.props);
+/** The cards (ui/Surface, memoised: found by its props). */
+const glassOf = (r: ReactTestRenderer) => r.root.findAll((n) => typeof n.type !== 'string' && n.props.level === 'card' && 'style' in n.props && !('testID' in n.props && n.props.testID));
 const chevrons = (r: ReactTestRenderer) => r.root.findAll((n) => n.props.name === 'chevron-right' && typeof n.type !== 'string').length;
 
 describe('Settings rows', () => {
@@ -70,7 +70,7 @@ describe('Settings rows', () => {
     expect(calls).toEqual(['long', 'tap', 'switch']);
   });
 
-  it('SettingsCard: one glass card with a rim, a hairline between rows inset past the icon', () => {
+  it('SettingsCard: one flat card, a hairline between rows inset past the icon', () => {
     const r = render(
       <SettingsCard>
         <Row icon="bell-outline" label="A" />
@@ -81,7 +81,6 @@ describe('Settings rows', () => {
     );
     const glass = glassOf(r);
     expect(glass).toHaveLength(1);
-    expect(glass[0]!.props.rim).toBe(true);
     const dividers = r.root.findAll((n) => n.type === View && StyleSheet.flatten(n.props.style)?.height === StyleSheet.hairlineWidth);
     expect(dividers).toHaveLength(2); // between three rows (the null is skipped)
     expect(dividers.map((d) => StyleSheet.flatten(d.props.style).marginLeft)).toEqual([16, ICON_INSET]); // B has no icon, C has one

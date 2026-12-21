@@ -18,8 +18,8 @@ import type { StatusDetails } from '../../core/api';
 import { describeLink, LINK_TONE, type Connection, type ConnectionState } from '../../core/connection';
 import { shallowEqual, useStore, type Store } from '../../core/store';
 import { clockIST } from '../../common/format';
-import { colors, legibleText, radius, space, themedStyles, type, useTheme, type Theme } from '../../core/theme';
-import { Glass } from '../../ui/Glass';
+import { colors, radius, space, themedStyles, type, useTheme, type Theme } from '../../core/theme';
+import { Surface } from '../../ui/Surface';
 import { Icon } from '../../ui/Icon';
 import { GrowSheet, Squish } from '../../ui/motion';
 import { ThinkingBubble } from '../../ui/ThinkingBubble';
@@ -94,7 +94,7 @@ function useNow(everyMs: number): number {
 }
 
 /** The header chip: `● bubble 0:42`. The bubble moves only while EDITH thinks or runs a tool. */
-export const StatusChip = memo(function StatusChip({ model, connection, open, backdrop }: StatusProps & { backdrop?: number | null }) {
+export const StatusChip = memo(function StatusChip({ model, connection, open }: StatusProps) {
   const bar = useStore(model.store, barSummary, shallowEqual);
   const link = useStore(connection.store, selectLink, shallowEqual);
   const isOpen = useStore(open, selectOpen);
@@ -116,7 +116,7 @@ export const StatusChip = memo(function StatusChip({ model, connection, open, ba
       accessibilityState={{ expanded: isOpen }}
       accessibilityLabel={label}
     >
-      <Glass level="thin" backdrop={backdrop} radius={radius.pill} style={styles.chip}>
+      <Surface level="card" radius={radius.pill} style={styles.chip}>
         <View style={[styles.dot, { backgroundColor: colors[LINK_TONE[link.link]] }]} />
         <ThinkingBubble active={bar.tone === 'busy'} size={BUBBLE} />
         {working ? <Elapsed since={since} style={[styles.elapsed, bar.tone === 'approval' && styles.warn]} /> : null}
@@ -126,7 +126,7 @@ export const StatusChip = memo(function StatusChip({ model, connection, open, ba
         ) : chipCounts(bar) ? (
           <Text style={styles.bg} testID="status-chip-bg">{chipCounts(bar)}</Text>
         ) : null}
-      </Glass>
+      </Surface>
     </Squish>
     </>
   );
@@ -142,7 +142,7 @@ function Elapsed({ since, style }: { since: number; style: StyleProp<TextStyle> 
  * The status card, dropped from the chip (the shell draws it over the screen, `top` under the
  * header). It grows out of the chip's corner; a tap outside or Android's back closes it.
  */
-export function StatusPopup({ model, connection, open, top, backdrop, onSettings }: StatusProps & { top: number; backdrop: number | null; onSettings: () => void }) {
+export function StatusPopup({ model, connection, open, top, onSettings }: StatusProps & { top: number; onSettings: () => void }) {
   const isOpen = useStore(open, selectOpen);
   const [fetched, setFetched] = useState<Fetched>(null);
   const [error, setError] = useState<string | null>(null);
@@ -182,7 +182,7 @@ export function StatusPopup({ model, connection, open, top, backdrop, onSettings
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
       {isOpen ? <Pressable style={StyleSheet.absoluteFill} onPress={() => open.set(false)} accessibilityLabel="Close the status" importantForAccessibility="no" /> : null}
       <GrowSheet open={isOpen} origin="left top" style={[styles.popup, { top: top + space.xs }]}>
-        <Card model={model} connection={connection} fetched={fetched} error={error} backdrop={backdrop} onSettings={onSettings} />
+        <Card model={model} connection={connection} fetched={fetched} error={error} onSettings={onSettings} />
       </GrowSheet>
     </View>
   );
@@ -205,11 +205,10 @@ interface CardProps {
   connection: Connection;
   fetched: Fetched;
   error: string | null;
-  backdrop: number | null;
   onSettings: () => void;
 }
 
-function Card({ model, connection, fetched, error, backdrop, onSettings }: CardProps) {
+function Card({ model, connection, fetched, error, onSettings }: CardProps) {
   const link = useStore(connection.store, selectLink, shallowEqual);
   const d = fetched?.details;
   // One clock for every relative time on the card, ticking only while it's mounted (open), and the
@@ -217,7 +216,7 @@ function Card({ model, connection, fetched, error, backdrop, onSettings }: CardP
   const now = useNow(1000);
   const serverNow = fetched ? fetched.details.ts + (now - fetched.at) : null;
   return (
-    <Glass level="panel" backdrop={backdrop} radius={radius.l} rim style={styles.card}>
+    <Surface level="surface" radius={radius.l} style={styles.card}>
       <ScrollView style={styles.scroll} nestedScrollEnabled>
         <Summary model={model} fetched={fetched} now={now} serverNow={serverNow} />
         {link.link !== 'open' ? (
@@ -257,7 +256,7 @@ function Card({ model, connection, fetched, error, backdrop, onSettings }: CardP
           </>
         )}
       </ScrollView>
-    </Glass>
+    </Surface>
   );
 }
 
@@ -355,7 +354,7 @@ function Section({ title, icon, children }: { title: string; icon: string; child
   return (
     <View style={styles.section}>
       <View style={styles.sectionHead}>
-        <Icon name={icon} size={14} color={colors.textSecondary} halo />
+        <Icon name={icon} size={14} color={colors.textSecondary} />
         <Text style={styles.sectionTitle}>{title}</Text>
       </View>
       {children}
@@ -448,49 +447,47 @@ function AgentRow({ agent: a }: { agent: StatusDetails['agents'][number] }) {
 
 const styles = StyleSheet.create({
   liveRegion: { position: 'absolute', width: 1, height: 1, opacity: 0, overflow: 'hidden' },
-  chip:{ flexDirection: 'row', alignItems: 'center', gap: space.s, height: 34, paddingHorizontal: space.m },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: space.s, height: 34, paddingHorizontal: space.m },
   dot: { width: 8, height: 8, borderRadius: 4 },
   elapsed: { color: colors.text, fontSize: type.size.small, fontVariant: ['tabular-nums'], minWidth: 30 },
   bg: { color: colors.textSecondary, fontSize: type.size.caption, fontWeight: '600' },
-  bgLine: { color: colors.text, fontSize: type.size.small, fontWeight: '500', paddingVertical: 2, ...legibleText },
+  bgLine: { color: colors.text, fontSize: type.size.small, fontWeight: '500', paddingVertical: 2 },
   popup: { position: 'absolute', left: space.m, right: space.m, maxWidth: 420 },
-  // The card is clear glass with no pane behind its text: every line carries the dark halo
-  // (legibleText) and a slightly heavier weight (core/theme/__tests__/contrast.test.ts).
-  cardDim: { color: colors.textSecondary, fontSize: type.size.small, fontWeight: '500', ...legibleText },
+  cardDim: { color: colors.textSecondary, fontSize: type.size.small, fontWeight: '500' },
   card: { padding: space.m },
   scroll: { maxHeight: 520 },
   summary: { flexDirection: 'row', alignItems: 'flex-start', gap: space.s, paddingBottom: space.m, marginBottom: space.m, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.hairline },
   stateDot: { width: 10, height: 10, borderRadius: 5, marginTop: 7 },
   summaryText: { flex: 1, gap: 2 },
-  summaryTitle: { color: colors.text, fontSize: type.size.title, fontWeight: '700', ...legibleText },
-  summaryDetail: { color: colors.textSecondary, fontSize: type.size.small, fontWeight: '500', ...legibleText },
-  summaryTime: { color: colors.text, fontSize: type.size.heading, fontWeight: '600', fontVariant: ['tabular-nums'], ...legibleText },
+  summaryTitle: { color: colors.text, fontSize: type.size.title, fontWeight: '700' },
+  summaryDetail: { color: colors.textSecondary, fontSize: type.size.small, fontWeight: '500' },
+  summaryTime: { color: colors.text, fontSize: type.size.heading, fontWeight: '600', fontVariant: ['tabular-nums'] },
   linkWarn: { marginBottom: space.m, gap: space.xs },
-  error: { color: colors.danger, fontSize: type.size.small, fontWeight: '500', marginBottom: space.s, ...legibleText },
+  error: { color: colors.danger, fontSize: type.size.small, fontWeight: '500', marginBottom: space.s },
   section: { marginBottom: space.m },
   sectionHead: { flexDirection: 'row', alignItems: 'center', gap: space.xs, marginBottom: space.xs },
-  sectionTitle: { color: colors.textSecondary, fontSize: type.size.caption, fontWeight: '700', letterSpacing: 0.8, textTransform: 'uppercase', ...legibleText },
+  sectionTitle: { color: colors.textSecondary, fontSize: type.size.caption, fontWeight: '700', letterSpacing: 0.8, textTransform: 'uppercase' },
   row: { flexDirection: 'row', gap: space.s, paddingVertical: 3 },
-  label: { color: colors.textSecondary, fontSize: type.size.small, fontWeight: '500', width: LABEL_WIDTH, ...legibleText },
+  label: { color: colors.textSecondary, fontSize: type.size.small, fontWeight: '500', width: LABEL_WIDTH },
   valueBox: { flex: 1, gap: space.xs },
-  value: { color: colors.text, fontSize: type.size.small, fontWeight: '500', ...legibleText },
+  value: { color: colors.text, fontSize: type.size.small, fontWeight: '500' },
   mono: { fontFamily: type.mono },
   warn: { color: colors.warn },
   track: { height: 3, borderRadius: 1.5, backgroundColor: colors.hairline, overflow: 'hidden' },
   fill: { height: 3, borderRadius: 1.5 },
   fillWarn: { backgroundColor: colors.warn },
   cardButton: { alignSelf: 'flex-start', paddingHorizontal: space.m, paddingVertical: space.xs, borderRadius: radius.pill },
-  cardButtonText: { color: colors.text, fontSize: type.size.small, fontWeight: '600', ...legibleText },
+  cardButtonText: { color: colors.text, fontSize: type.size.small, fontWeight: '600' },
   agent: { paddingVertical: space.xs, gap: 2 },
   agentHead: { flexDirection: 'row', alignItems: 'center', gap: space.s, flexWrap: 'wrap' },
   agentChip: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: space.s, paddingVertical: 1, borderRadius: radius.pill },
   smallDot: { width: 6, height: 6, borderRadius: 3 },
-  agentName: { color: colors.text, fontSize: type.size.small, fontWeight: '700', flexShrink: 1, ...legibleText },
-  agentBranch: { color: colors.textSecondary, fontSize: type.size.caption, fontWeight: '500', ...legibleText },
-  agentState: { color: colors.text, fontSize: type.size.caption, fontWeight: '600', ...legibleText },
-  agentLast: { color: colors.textSecondary, fontSize: type.size.caption, fontWeight: '500', ...legibleText },
-  mark: { fontSize: type.size.small, fontWeight: '700', width: 14, textAlign: 'center', ...legibleText },
-  subhead: { color: colors.textSecondary, fontSize: type.size.caption, fontWeight: '600', marginTop: space.xs, ...legibleText },
+  agentName: { color: colors.text, fontSize: type.size.small, fontWeight: '700', flexShrink: 1 },
+  agentBranch: { color: colors.textSecondary, fontSize: type.size.caption, fontWeight: '500' },
+  agentState: { color: colors.text, fontSize: type.size.caption, fontWeight: '600' },
+  agentLast: { color: colors.textSecondary, fontSize: type.size.caption, fontWeight: '500' },
+  mark: { fontSize: type.size.small, fontWeight: '700', width: 14, textAlign: 'center' },
+  subhead: { color: colors.textSecondary, fontSize: type.size.caption, fontWeight: '600', marginTop: space.xs },
 });
 
 const useStyles = themedStyles((t) => StyleSheet.create({ fill: { backgroundColor: t.accent }, cardButton: { backgroundColor: t.accentSoft } }));

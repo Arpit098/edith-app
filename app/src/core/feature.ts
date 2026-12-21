@@ -71,10 +71,9 @@ export interface Tool {
  */
 export type PanelSlot = 'banner' | 'header';
 
-/** What the shell hands a panel: where its popup goes (just under the header) and what its glass bends. */
+/** What the shell hands a panel: where its popup goes (just under the header). */
 export interface PanelProps {
   top: number;
-  backdrop: number | null;
 }
 
 export interface Panel {

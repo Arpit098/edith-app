@@ -1,6 +1,6 @@
 // A small 0..1 slider (React Native has none built in): drag or tap the track; TalkBack adjusts it
 // in steps. While dragging it moves on its own and reports each position to `onMove` (if given, e.g.
-// to preview the glass amount live); `onChange` runs once, on release. In the theme's accent.
+// to preview a photo's dim live); `onChange` runs once, on release. In the theme's accent.
 
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { PanResponder, StyleSheet, View, type LayoutChangeEvent } from 'react-native';

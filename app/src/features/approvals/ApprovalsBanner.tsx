@@ -51,7 +51,7 @@ const Card = memo(function Card({ p, busy, model }: { p: PendingPermission; busy
 });
 
 const styles = StyleSheet.create({
-  wrap: { paddingHorizontal: space.m, paddingBottom: space.m, gap: space.s }, // inside the glass header
+  wrap: { paddingHorizontal: space.m, paddingBottom: space.m, gap: space.s }, // inside the header
   card: { backgroundColor: colors.cardRaised, borderRadius: radius.m, padding: space.m, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.warn },
   head: { flexDirection: 'row', alignItems: 'center', gap: space.s },
   title: { color: colors.text, fontWeight: '700', fontSize: type.size.body, flex: 1 },

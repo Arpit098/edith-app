@@ -5,16 +5,16 @@ import { AppState, Text, type AppStateStatus } from 'react-native';
 import * as Reanimated from 'react-native-reanimated';
 import Animated from 'react-native-reanimated';
 
-import { GlassContext, type GlassSettings } from '../../core/theme';
+import { MotionContext, type MotionSettings } from '../../core/theme';
 import { GrowSheet, SettleIn, Squish } from '../motion';
 
-const settings = (reduceMotion: boolean): GlassSettings => ({ mode: 'flat', View: null, reduceMotion });
+const settings = (reduceMotion: boolean): MotionSettings => ({ reduceMotion });
 
 function render(node: React.ReactElement, reduceMotion = false) {
   jest.spyOn(console, 'error').mockImplementation(() => {}); // react-test-renderer is deprecated in React 19
   let r!: ReturnType<typeof create>;
   act(() => {
-    r = create(<GlassContext.Provider value={settings(reduceMotion)}>{node}</GlassContext.Provider>);
+    r = create(<MotionContext.Provider value={settings(reduceMotion)}>{node}</MotionContext.Provider>);
   });
   return r;
 }
@@ -124,7 +124,7 @@ describe('GrowSheet', () => {
   it('with "Remove animations": appears and goes at once', () => {
     const r = render(sheet(true), true);
     expect(r.root.findAllByType(Text)).toHaveLength(1);
-    act(() => r.update(<GlassContext.Provider value={settings(true)}>{sheet(false)}</GlassContext.Provider>));
+    act(() => r.update(<MotionContext.Provider value={settings(true)}>{sheet(false)}</MotionContext.Provider>));
     expect(r.root.findAllByType(Text)).toHaveLength(0);
   });
 
@@ -133,7 +133,7 @@ describe('GrowSheet', () => {
     const view = r.root.findByType(Animated.View);
     expect(view.props.pointerEvents).toBe('auto');
     expect(JSON.stringify(view.props.style)).toContain('left bottom');
-    act(() => r.update(<GlassContext.Provider value={settings(false)}>{sheet(false)}</GlassContext.Provider>));
+    act(() => r.update(<MotionContext.Provider value={settings(false)}>{sheet(false)}</MotionContext.Provider>));
     const closing = r.root.findAllByType(Animated.View);
     // Shrinking (still mounted, untouchable) or already gone once the spring settled.
     expect(closing.every((v) => v.props.pointerEvents === 'none')).toBe(true);
@@ -147,13 +147,13 @@ describe('GrowSheet', () => {
       return to;
     }) as unknown as typeof Reanimated.withSpring);
     const r = render(sheet(true));
-    act(() => r.update(<GlassContext.Provider value={settings(false)}>{sheet(false)}</GlassContext.Provider>)); // closing...
-    act(() => r.update(<GlassContext.Provider value={settings(false)}>{sheet(true)}</GlassContext.Provider>)); // ...and open again
+    act(() => r.update(<MotionContext.Provider value={settings(false)}>{sheet(false)}</MotionContext.Provider>)); // closing...
+    act(() => r.update(<MotionContext.Provider value={settings(false)}>{sheet(true)}</MotionContext.Provider>)); // ...and open again
     await act(async () => finish?.(true)); // its end reaches JS in a microtask // the old spring ends now
     expect(r.root.findAllByType(Text)).toHaveLength(1);
     // Closed for real: it unmounts when its spring ends.
     finish = undefined;
-    act(() => r.update(<GlassContext.Provider value={settings(false)}>{sheet(false)}</GlassContext.Provider>));
+    act(() => r.update(<MotionContext.Provider value={settings(false)}>{sheet(false)}</MotionContext.Provider>));
     await act(async () => finish?.(true)); // its end reaches JS in a microtask
     expect(r.root.findAllByType(Text)).toHaveLength(0);
     spring.mockRestore();

@@ -7,11 +7,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Connection, ConnectionState } from '../core/connection';
 import { localEvent } from '../core/events';
 import type { LoadedFeatures } from '../core/feature';
-import type { FrameMeter, LaunchLinks } from '../core/ports';
+import type { LaunchLinks } from '../core/ports';
 import { createStore, useStore } from '../core/store';
-import { ChromeContext, chrome, colors, space, titleGlow, type, useTheme } from '../core/theme';
+import { ChromeContext, chrome, colors, space, type, useTheme } from '../core/theme';
 import { Ambient } from '../ui/Ambient';
-import { Glass, useBackdrop, WallpaperContext } from '../ui/Glass';
+import { Surface } from '../ui/Surface';
 import { Icon } from '../ui/Icon';
 import { BRAND_FONT, useBrandFont } from './brandFont';
 import { ConnectionPill } from './ConnectionPill';
@@ -33,7 +33,7 @@ interface Route {
 const selectLink = (s: ConnectionState) => s.link;
 const APP_TITLE = 'E.D.I.T.H';
 
-export function Shell({ loaded, connection, meter, links = null }: { loaded: LoadedFeatures; connection: Connection; meter: FrameMeter | null; links?: LaunchLinks | null }) {
+export function Shell({ loaded, connection, links = null }: { loaded: LoadedFeatures; connection: Connection; links?: LaunchLinks | null }) {
   const link = useStore(connection.store, selectLink);
   const theme = useTheme();
   const brandFont = useBrandFont(); // starts loading at once; nothing waits for it
@@ -45,10 +45,10 @@ export function Shell({ loaded, connection, meter, links = null }: { loaded: Loa
     );
   }
   if (link === 'unconfigured') return <ConnectScreen connection={connection} />;
-  return <Main loaded={loaded} connection={connection} meter={meter} brandFont={brandFont} links={links} />;
+  return <Main loaded={loaded} connection={connection} brandFont={brandFont} links={links} />;
 }
 
-function Main({ loaded, connection, meter, brandFont, links }: { loaded: LoadedFeatures; connection: Connection; meter: FrameMeter | null; brandFont: boolean; links: LaunchLinks | null }) {
+function Main({ loaded, connection, brandFont, links }: { loaded: LoadedFeatures; connection: Connection; brandFont: boolean; links: LaunchLinks | null }) {
   const insets = useSafeAreaInsets();
   const tabNames = useMemo(() => new Set([...loaded.screens.filter((s) => s.tab).map((s) => s.name), 'tools', 'settings']), [loaded]);
   const [nav, setNav] = useState<NavState>(() => ({ tab: loaded.screens.find((s) => s.tab)?.name ?? 'tools', stack: [] }));
@@ -70,13 +70,13 @@ function Main({ loaded, connection, meter, brandFont, links }: { loaded: LoadedF
   const { tabs, routes, home } = useMemo(() => {
     const own: Route[] = [
       { name: 'tools', title: 'Tools', icon: 'view-grid-outline', component: () => <ToolsScreen tools={loaded.tools} open={go} /> },
-      { name: 'settings', title: 'Settings', icon: 'cog-outline', component: () => <SettingsScreen connection={connection} sections={loaded.settings} meter={meter} open={settingsPage} /> },
+      { name: 'settings', title: 'Settings', icon: 'cog-outline', component: () => <SettingsScreen connection={connection} sections={loaded.settings} open={settingsPage} /> },
     ];
     const featureRoutes: Route[] = loaded.screens.map((s) => ({ name: s.name, title: s.title, icon: s.icon ?? 'circle-outline', component: s.component }));
     const all = [...featureRoutes, ...own];
     const tabList = all.filter((r) => tabNames.has(r.name));
     return { tabs: tabList, routes: new Map(all.map((r) => [r.name, r])), home: tabList[0]!.name };
-  }, [loaded, connection, go, tabNames, meter, settingsPage]);
+  }, [loaded, connection, go, tabNames, settingsPage]);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -116,10 +116,9 @@ function Main({ loaded, connection, meter, brandFont, links }: { loaded: LoadedF
   const Stacked = stacked ? route?.component : undefined;
   useEffect(() => connection.bus.publish(localEvent('app.screen', { name: top })), [connection, top]);
 
-  // The header floats over the content as glass, bending what scrolls under it. Nothing floats at
-  // the bottom: screens only keep clear of the gesture area (the keyboard covers it when it's up).
-  const backdrop = useBackdrop();
-  const wallpaper = useBackdrop();
+  // The header is a flat bar over the top of the content; screens pad by its height (useChrome).
+  // Nothing floats at the bottom: screens only keep clear of the gesture area (the keyboard covers
+  // it when it's up).
   const [headerHeight, setHeaderHeight] = useState(insets.top + chrome.headerHeight);
   const onHeaderLayout = useCallback((e: LayoutChangeEvent) => setHeaderHeight(Math.round(e.nativeEvent.layout.height)), []);
   const chromeInsets = useMemo(() => ({ top: headerHeight, bottom: keyboard ? 0 : insets.bottom }), [headerHeight, insets.bottom, keyboard]);
@@ -138,7 +137,6 @@ function Main({ loaded, connection, meter, brandFont, links }: { loaded: LoadedF
   const headerPanel = useMemo(() => loaded.panels.find((p) => p.slot === 'header'), [loaded]);
   const HeaderPanel = headerPanel?.component;
   const HeaderOverlay = headerPanel?.overlay;
-  const { titleGlow: glow } = useTheme(); // the title's glow takes the theme's accent
   const title = top === home || !route ? APP_TITLE : route.title;
   // Only the E.D.I.T.H heading takes Michroma (once loaded); other pages' titles keep the system font.
   const brand = brandFont && title === APP_TITLE;
@@ -147,13 +145,9 @@ function Main({ loaded, connection, meter, brandFont, links }: { loaded: LoadedF
   return (
     <KeyboardAvoidingView style={styles.flex} behavior="padding">
       <ChromeContext.Provider value={chromeInsets}>
-        <WallpaperContext.Provider value={wallpaper.tag}>
-        {/* The glass's backdrop: the glow and the screens (never the chrome itself). */}
-        <View ref={backdrop.ref} collapsable={false} style={styles.flex}>
-          {/* The wallpaper alone, in its own view: what the chat bubbles' lens looks through. */}
-          <View ref={wallpaper.ref} collapsable={false} style={StyleSheet.absoluteFill} pointerEvents="none">
-            <Ambient />
-          </View>
+        <View style={styles.flex}>
+          {/* The background (Settings → Background), under every screen. */}
+          <Ambient />
           {/* Tabs stay mounted once visited (keeps scroll position and input); hidden ones don't draw. */}
           {tabs
             .filter((t) => visited.has(t.name))
@@ -168,10 +162,9 @@ function Main({ loaded, connection, meter, brandFont, links }: { loaded: LoadedF
             </View>
           ) : null}
         </View>
-        </WallpaperContext.Provider>
       </ChromeContext.Provider>
 
-      <Glass level="thick" backdrop={backdrop.tag} radius={0} edges={{ bottom: true }} style={styles.header}>
+      <Surface level="surface" radius={0} edges={{ bottom: true }} style={styles.header}>
         <View onLayout={onHeaderLayout} style={{ paddingTop: insets.top }}>
           {/* [● bubble 0:42]      E.D.I.T.H      [☰] (plans/ui-next.md §2); other screens show their own title. */}
           <View style={styles.headerRow} onLayout={box.onRow} testID="header-row">
@@ -180,10 +173,10 @@ function Main({ loaded, connection, meter, brandFont, links }: { loaded: LoadedF
             <Text key={`${title}|${brand}`} style={[styles.measure, brand && styles.brand]} maxFontSizeMultiplier={brand ? BRAND_MAX_SCALE : undefined} numberOfLines={1} onLayout={box.onTitle} testID="header-title-measure" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none">
               {title}
             </Text>
-            {/* The title in off-white with the logo's soft blue glow (titleGlow); E.D.I.T.H on the home screen.
-                Centred when it fits between the chip and the menu, else after the chip, cut with "…". */}
+            {/* The title in off-white; E.D.I.T.H on the home screen. Centred when it fits between the
+                chip and the menu, else after the chip, cut with "…". */}
             <Text
-              style={[styles.title, brand && styles.brand, { textShadowColor: glow }, box.style]}
+              style={[styles.title, brand && styles.brand, box.style]}
               maxFontSizeMultiplier={brand ? BRAND_MAX_SCALE : undefined}
               numberOfLines={1}
               adjustsFontSizeToFit={box.squeezed}
@@ -198,21 +191,21 @@ function Main({ loaded, connection, meter, brandFont, links }: { loaded: LoadedF
                 <Icon name="arrow-left" />
               </Pressable>
             ) : null}
-            {HeaderPanel ? <HeaderPanel top={headerHeight} backdrop={backdrop.tag} /> : <ConnectionPill connection={connection} onUnauthorized={() => open('settings', SERVER_CONNECTION)} />}
+            {HeaderPanel ? <HeaderPanel top={headerHeight} /> : <ConnectionPill connection={connection} onUnauthorized={() => open('settings', SERVER_CONNECTION)} />}
             <View style={styles.flex} onLayout={box.onFree} testID="header-free" />
             <MenuButton open={menuOpen} onPress={toggleMenu} />
           </View>
           {loaded.panels
             .filter((p) => p.slot === 'banner')
             .map((p, i) => (
-              <p.component key={i} top={headerHeight} backdrop={backdrop.tag} />
+              <p.component key={i} top={headerHeight} />
             ))}
         </View>
-      </Glass>
+      </Surface>
 
       <View style={styles.menuSlot} pointerEvents="box-none">
-        {HeaderOverlay ? <HeaderOverlay top={headerHeight} backdrop={backdrop.tag} /> : null}
-        <NavMenu open={menuOpen} items={tabs} current={stacked ? null : nav.tab} top={headerHeight} backdrop={backdrop.tag} onSelect={pick} onClose={closeMenu} />
+        {HeaderOverlay ? <HeaderOverlay top={headerHeight} /> : null}
+        <NavMenu open={menuOpen} items={tabs} current={stacked ? null : nav.tab} top={headerHeight} onSelect={pick} onClose={closeMenu} />
       </View>
     </KeyboardAvoidingView>
   );
@@ -271,8 +264,8 @@ const styles = StyleSheet.create({
   header: { position: 'absolute', top: 0, left: 0, right: 0 },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: space.s, paddingHorizontal: space.l, minHeight: chrome.headerHeight },
   backBtn: { paddingRight: space.xs },
-  // Placed by useTitleBox (never under the chip or the menu); its glow is a static text shadow (titleGlow).
-  title: { position: 'absolute', left: 96, right: 96, textAlign: 'center', ...TITLE_FONT, ...titleGlow },
+  // Placed by useTitleBox (never under the chip or the menu).
+  title: { position: 'absolute', left: 96, right: 96, textAlign: 'center', ...TITLE_FONT },
   // Shrink-to-fit (no right edge): its width is the title's natural width, up to the row's.
   measure: { position: 'absolute', left: 0, opacity: 0, ...TITLE_FONT },
   brand: brandStyle, // on top of title or measure: the E.D.I.T.H heading once Michroma is loaded

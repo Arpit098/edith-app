@@ -8,7 +8,7 @@ The app's JS side is `app/src/features/widgets` (the snapshot writer and the set
 
 | Widget | Size | What it does |
 |---|---|---|
-| EDITH bar | 4x1, wider or narrower | A glass pill: the orb, "E.D.I.T.H", and Type, Mic and Attach buttons (links below). Tapping the pill itself is Type. No data, never redrawn on a timer |
+| EDITH bar | 4x1, wider or narrower | A flat pill (the app's Graphite surface): the orb, "E.D.I.T.H", and Type, Mic and Attach buttons (links below). Tapping the pill itself is Type. No data, never redrawn on a timer |
 | Last message | 4x2, resizable to 4x3 (the 3-line layout from 280 dp high, above any 4x2, so a 4x2 always keeps the compact layout) | The orb, "E.D.I.T.H", a status dot, the newest line's time (HH:MM, IST) and the newest reply or alert, ellipsized. At 4x3 the two lines before it too, and Approve / Deny while an approval waits. A tap opens the chat |
 
 Both follow the system's dark mode (`values` / `values-night`).

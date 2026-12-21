@@ -5,7 +5,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { BackHandler } from 'react-native';
 
 import { localEvent } from '../../../core/events';
-import { GlassContext } from '../../../core/theme';
+import { MotionContext } from '../../../core/theme';
 import { fakeContext } from '../../../testing/fakes';
 import liveSession from '../index';
 import { MENU_LABEL } from '../ComposerMenu';
@@ -37,9 +37,9 @@ describe('live-session feature', () => {
     let r!: ReactTestRenderer;
     act(() => {
       r = create(
-        <GlassContext.Provider value={{ mode: 'flat', View: null, reduceMotion: true }}>
+        <MotionContext.Provider value={{ reduceMotion: true }}>
           <Screen />
-        </GlassContext.Provider>,
+        </MotionContext.Provider>,
       );
     });
     const open = () => act(() => r.root.findAll((n) => n.props.accessibilityLabel === MENU_LABEL && typeof n.props.onPress === 'function', { deep: false })[0]!.props.onPress());

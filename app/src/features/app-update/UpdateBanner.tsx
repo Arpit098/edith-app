@@ -41,7 +41,7 @@ export function UpdateBanner({ model, openUpdates }: { model: AppUpdateModel; op
 }
 
 const styles = StyleSheet.create({
-  wrap: { paddingHorizontal: space.m, paddingBottom: space.m }, // inside the glass header
+  wrap: { paddingHorizontal: space.m, paddingBottom: space.m }, // inside the header
   card: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -1,21 +1,18 @@
-// The app's theme: tokens, the active theme (Settings → Appearance) and the glass setting the shell
-// decides at runtime.
+// The app's theme: tokens and the active theme (the background chosen in Settings → Background).
 //
-// Neutral tokens (text, danger, spacing…) are the same in every theme and stay module constants
-// (`colors`, `space`…). What a theme changes (background, accent, bubbles, glass) comes from the
-// active Theme: `useTheme()` in a component, or `themedStyles(t => StyleSheet.create(…))` for a
-// sheet built once per theme. `colors.accent`/`colors.bg` remain Midnight's, for code outside React.
+// Tokens (surfaces, text, danger, spacing…) are module constants (`colors`, `space`…). What the
+// background changes comes from the active Theme: `useTheme()` in a component, or
+// `themedStyles(t => StyleSheet.create(…))` for a sheet built once per theme.
 
-import { createContext, useContext, type ComponentType } from 'react';
+import { createContext, useContext } from 'react';
 
 import { DEFAULT_APPEARANCE, resolveTheme, type Appearance, type Theme } from './themes';
-import type { Scheme } from './tokens';
 
 export * from './contrast';
 export * from './themes';
 export * from './tokens';
 
-/** The active theme; Midnight with the defaults when nothing provides one (tests, previews). */
+/** The active theme; the default background when nothing provides one (tests). */
 export const ThemeContext = createContext<Theme>(resolveTheme(DEFAULT_APPEARANCE));
 
 export function useTheme(): Theme {
@@ -47,7 +44,7 @@ export interface PhotoActions {
   remove(uri: string): void;
 }
 
-/** The chosen appearance and how to change it (Settings → Appearance); stored on the phone. */
+/** The chosen background and how to change it (Settings → Background); stored on the phone. */
 export interface AppearanceControl {
   appearance: Appearance;
   set(change: Partial<Appearance>): void;
@@ -60,60 +57,19 @@ export function useAppearance(): AppearanceControl {
   return useContext(AppearanceContext);
 }
 
-/**
- * How glass draws, chosen once by the composition root and again when battery saver changes:
- * - 'shader': Android 13+, the AGSL lens over a blurred backdrop;
- * - 'blur': Android 12, blur and saturation only;
- * - 'flat': older Android, battery saver, tests and web (?blur=0 shows the fallback honestly).
- */
-export type GlassMode = 'shader' | 'blur' | 'flat';
-
-/** The native glass view's props (adapters/glass/android): sizes in dp, colours as straight RGBA 0..1. */
-export interface NativeGlassProps {
-  backdrop: number; // the React tag of the view behind
-  mode: Exclude<GlassMode, 'flat'>;
-  cornerRadius: number;
-  blur: number;
-  refraction: number;
-  bezel: number;
-  dispersion: number;
-  saturation: number;
-  lift: number;
-  specular: number;
-  rimWidth: number;
-  tint: number[];
-  base: number[]; // opaque: the app's background under the frost
-  style?: object;
-  pointerEvents?: 'none';
-}
-
-export interface GlassSettings {
-  mode: GlassMode;
-  /** The native view that draws real glass; null where there's none (then every surface is flat). */
-  View: ComponentType<NativeGlassProps> | null;
+/** What the system asks of motion, read once by the composition root and kept up to date. */
+export interface MotionSettings {
   /** Android's "Remove animations": motion jumps to its end state. */
   reduceMotion: boolean;
-  /** The colour scheme glass sits in (its rim): 'dark' when absent (the app is dark today). */
-  scheme?: Scheme;
 }
 
-export const SHADER_MIN_SDK = 33; // RenderEffect.createRuntimeShaderEffect: Android 13
-export const BLUR_MIN_SDK = 31; // RenderEffect blur: Android 12
+export const MotionContext = createContext<MotionSettings>({ reduceMotion: false });
 
-/** The glass the device can afford: none without the native view, in battery saver or before Android 12. */
-export function glassMode(sdkInt: number | null, powerSave: boolean): GlassMode {
-  if (sdkInt === null || powerSave) return 'flat';
-  if (sdkInt >= SHADER_MIN_SDK) return 'shader';
-  return sdkInt >= BLUR_MIN_SDK ? 'blur' : 'flat';
+export function useMotionSettings(): MotionSettings {
+  return useContext(MotionContext);
 }
 
-export const GlassContext = createContext<GlassSettings>({ mode: 'flat', View: null, reduceMotion: false });
-
-export function useGlass(): GlassSettings {
-  return useContext(GlassContext);
-}
-
-/** Space the floating header (top) and the gesture area (bottom) take from a screen's content (set by the shell). */
+/** Space the header (top) and the gesture area (bottom) take from a screen's content (set by the shell). */
 export interface ChromeInsets {
   top: number;
   bottom: number;

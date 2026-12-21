@@ -15,22 +15,22 @@ describe('appearance store', () => {
     data.data.set(APPEARANCE_KEY, JSON.stringify({ theme: 'ocean', myBubble: 'teal', glass: 25, background: 'nope' }));
     const s = createAppearanceStore(data);
     await s.load();
-    expect(s.store.get()).toEqual({ ...DEFAULT_APPEARANCE, theme: 'ocean', myBubble: 'teal', glass: 25 });
+    expect(s.store.get()).toEqual(DEFAULT_APPEARANCE); // the glass design's fields dropped, the broken background reset
   });
 
-  it('reads what an older app saved (before gradients), and saves gradients, accent and custom backgrounds back whole', async () => {
+  it('reads what the glass design saved (its background kept, the rest dropped), and saves custom backgrounds back whole', async () => {
     const data = new MemoryStorage();
     data.data.set(APPEARANCE_KEY, JSON.stringify({ theme: 'rose', myBubble: 'yellow', edithBubble: null, background: 'dots', glass: 35 }));
     const s = createAppearanceStore(data);
     await s.load();
-    expect(s.store.get()).toEqual({ ...DEFAULT_APPEARANCE, theme: 'rose', myBubble: 'yellow', background: 'dots', glass: 35 });
+    expect(s.store.get()).toEqual({ ...DEFAULT_APPEARANCE, background: 'dots' });
     const custom = { id: 'custom-1', stops: ['#FF7E5F', '#2C1E4A'], angle: 180, kind: 'radial' as const, intensity: 40 };
-    s.set({ customGradients: [custom], background: 'custom-1', accent: 'lime', myBubble: 'custom', myGradient: { stops: ['#22A699', '#6C5BD9'], angle: 90 } });
+    s.set({ customGradients: [custom], background: 'custom-1' });
     s.flush();
     const again = createAppearanceStore(data);
     await again.load();
     expect(again.store.get()).toEqual(s.store.get());
-    expect(again.store.get()).toMatchObject({ background: 'custom-1', accent: 'lime', myBubble: 'custom' });
+    expect(again.store.get()).toMatchObject({ background: 'custom-1' });
   });
 
   it('keeps the defaults for nothing saved, garbage, or no storage at all', async () => {
@@ -43,29 +43,29 @@ describe('appearance store', () => {
     expect(s.store.get()).toEqual(DEFAULT_APPEARANCE);
     const none = createAppearanceStore(undefined);
     await none.load();
-    none.set({ theme: 'rose' });
-    expect(none.store.get().theme).toBe('rose');
+    none.set({ background: 'dots' });
+    expect(none.store.get().background).toBe('dots');
   });
 
   it('shows each change at once and saves once the changes pause', async () => {
     const data = new MemoryStorage();
     const writes = jest.spyOn(data, 'set');
     const s = createAppearanceStore(data);
-    for (const glass of [10, 20, 30, 40]) s.set({ glass });
-    expect(s.store.get().glass).toBe(40);
+    for (const background of ['dots', 'grid', 'plain', 'sweep']) s.set({ background });
+    expect(s.store.get().background).toBe('sweep');
     expect(writes).not.toHaveBeenCalled();
     await jest.advanceTimersByTimeAsync(500);
     expect(writes).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(data.data.get(APPEARANCE_KEY)!)).toMatchObject({ glass: 40 });
+    expect(JSON.parse(data.data.get(APPEARANCE_KEY)!)).toMatchObject({ background: 'sweep' });
   });
 
   it('a change made before the saved one is read wins', async () => {
     const data = new MemoryStorage();
-    data.data.set(APPEARANCE_KEY, JSON.stringify({ theme: 'ocean' }));
+    data.data.set(APPEARANCE_KEY, JSON.stringify({ background: 'grid' }));
     const s = createAppearanceStore(data);
-    s.set({ theme: 'forest' });
+    s.set({ background: 'dots' });
     await s.load();
-    expect(s.store.get().theme).toBe('forest');
+    expect(s.store.get().background).toBe('dots');
   });
 
   it('writes a pending change on dispose', () => {
@@ -82,10 +82,10 @@ describe('appearance store', () => {
     const s = createAppearanceStore(data);
     s.flush(); // nothing pending: nothing written
     expect(writes).not.toHaveBeenCalled();
-    s.set({ glass: 35 });
+    s.set({ background: 'grid' });
     s.flush();
     expect(writes).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(data.data.get(APPEARANCE_KEY)!)).toMatchObject({ glass: 35 });
+    expect(JSON.parse(data.data.get(APPEARANCE_KEY)!)).toMatchObject({ background: 'grid' });
     await jest.advanceTimersByTimeAsync(1000);
     expect(writes).toHaveBeenCalledTimes(1); // the timer it replaced doesn't write again
   });
@@ -121,11 +121,11 @@ const ON_PHOTO = { kind: 'photo', uri: PHOTO.uri, blur: 6, dim: 50, focus: 'end'
 describe('wallpaper photos', () => {
   it('a stored photo background loads back whole, and settings from before photos load with none', async () => {
     const data = new MemoryStorage();
-    data.data.set(APPEARANCE_KEY, JSON.stringify({ theme: 'rose', background: 'sunset', glass: 35 })); // the last version's
+    data.data.set(APPEARANCE_KEY, JSON.stringify({ theme: 'rose', background: 'sunset', glass: 35 })); // the glass design's
     const files = fakeWallpapers();
     const s = createAppearanceStore(data, files);
     await s.load();
-    expect(s.store.get()).toEqual({ ...DEFAULT_APPEARANCE, theme: 'rose', background: 'sunset', glass: 35, photos: [] });
+    expect(s.store.get()).toEqual({ ...DEFAULT_APPEARANCE, background: 'sunset', photos: [] });
     files.disk.add(PHOTO.uri); // picked
     s.set({ photos: [PHOTO], background: ON_PHOTO });
     s.flush();
@@ -134,14 +134,14 @@ describe('wallpaper photos', () => {
     expect(again.store.get()).toMatchObject({ photos: [PHOTO], background: ON_PHOTO });
   });
 
-  it('a photo whose file is gone at startup is dropped, the background falls back to the theme’s own, and that is saved', async () => {
+  it('a photo whose file is gone at startup is dropped, the background falls back to the default, and that is saved', async () => {
     const data = new MemoryStorage();
     const other = { ...PHOTO, uri: 'file:///docs/wallpapers/b.jpg' };
-    data.data.set(APPEARANCE_KEY, JSON.stringify({ theme: 'ocean', photos: [PHOTO, other], background: ON_PHOTO }));
+    data.data.set(APPEARANCE_KEY, JSON.stringify({ photos: [PHOTO, other], background: ON_PHOTO }));
     const files = fakeWallpapers([other.uri, 'file:///docs/wallpapers/orphan.jpg']); // a.jpg is gone
     const s = createAppearanceStore(data, files);
     await s.load();
-    expect(s.store.get()).toMatchObject({ theme: 'ocean', photos: [other], background: DEFAULT_BACKGROUND });
+    expect(s.store.get()).toMatchObject({ photos: [other], background: DEFAULT_BACKGROUND });
     expect(() => resolveTheme(s.store.get())).not.toThrow();
     expect(files.pruned).toEqual([[PHOTO.uri, other.uri]]); // the saved ones and the ones in memory; the orphan (picked, never saved) is deleted
     expect([...files.disk]).toEqual([other.uri]);

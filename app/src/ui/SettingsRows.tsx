@@ -1,6 +1,6 @@
 // The pieces every Settings page is built from, so the list and each page look the same (Arpit, 1 Nov:
 // "it should have the structure of the other image", and "inside the setting options we need better
-// UI"): a summary card at the top, sections with a sentence-case title, glass cards of compact rows
+// UI"): a summary card at the top, sections with a sentence-case title, flat cards of compact rows
 // (one line, a neutral outline icon, dim trailing text, a chevron) split by hairlines inset from the
 // icon, inline switches, segmented choices, sliders with their value, helper text under a card (not in
 // it), and one full-width pill for a page's main action.
@@ -9,7 +9,7 @@ import { Children, Fragment, isValidElement, memo, type ReactElement, type React
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { colors, radius, space, type, useTheme } from '../core/theme';
-import { Glass } from './Glass';
+import { Surface } from './Surface';
 import { Icon } from './Icon';
 import { Squish } from './motion';
 import { Slider } from './Slider';
@@ -22,18 +22,18 @@ export const ICON_INSET = space.l + ICON + space.m;
 
 // ---- cards and sections ----
 
-/** A glass card (thin rim) holding rows, with a hairline between them inset from the icons. */
+/** A card holding rows, with a hairline between them inset from the icons. */
 export function SettingsCard({ children }: { children?: ReactNode }) {
   const rows = Children.toArray(children).filter(isValidElement) as ReactElement<{ icon?: string }>[];
   return (
-    <Glass level="regular" rim style={styles.card}>
+    <Surface level="card" style={styles.card}>
       {rows.map((row, i) => (
         <Fragment key={row.key ?? i}>
           {i > 0 ? <View style={[styles.divider, { marginLeft: row.props.icon ? ICON_INSET : space.l }]} /> : null}
           {row}
         </Fragment>
       ))}
-    </Glass>
+    </Surface>
   );
 }
 
@@ -361,7 +361,7 @@ export function SummaryCard({ title, subtitle, icon, leading, tone, toggle, onPr
     </>
   );
   return (
-    <Glass level="regular" rim style={styles.card}>
+    <Surface level="card" style={styles.card}>
       {onPress ? (
         <Pressable onPress={onPress} android_ripple={{ color: colors.ripple }} style={styles.summary} accessibilityRole="button" accessibilityLabel={[title, subtitle].filter(Boolean).join(', ')} accessibilityHint={accessibilityHint}>
           {content}
@@ -369,7 +369,7 @@ export function SummaryCard({ title, subtitle, icon, leading, tone, toggle, onPr
       ) : (
         <View style={styles.summary}>{content}</View>
       )}
-    </Glass>
+    </Surface>
   );
 }
 

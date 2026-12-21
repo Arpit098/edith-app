@@ -1,7 +1,7 @@
 // Background → "Your photos": up to MAX_PHOTOS of Arpit's own pictures as tiles, "Your photo…" to
 // pick one from the gallery, and, while one is the background, how it's shown: which part stays in
-// view, blur, dim and the theme's tint. A slider's drag shows in the page's preview only (onDraft);
-// it's applied on release, so the app's backdrop (and every glass pane over it) redraws once.
+// view, blur, dim and a soft tint. A slider's drag shows in the page's preview only (onDraft);
+// it's applied on release, so the app's backdrop redraws once.
 //
 // Readability isn't left to the dim chosen: the theme dims a bright photo further where text would
 // fall under 4.5:1 (core/theme/themes.ts), and the hint says so.
@@ -18,11 +18,11 @@ import {
   PHOTO_BLUR_MAX,
   PHOTO_DIM_MAX,
   PHOTO_FOCI,
+  GRAPHITE,
   photoLook,
   radius,
   space,
   type as typography,
-  useTheme,
   type Appearance,
   type PhotoActions,
   type PhotoBackground,
@@ -50,7 +50,6 @@ export interface PhotoChoicesProps {
 }
 
 export function PhotoChoices({ appearance, set, photos: actions, preview, onDraft }: PhotoChoicesProps) {
-  const { preset } = useTheme();
   const screen = useWindowDimensions();
   const [busy, setBusy] = useState(false);
   const chosen = isPhotoBackground(appearance.background) ? appearance.background : null;
@@ -60,8 +59,8 @@ export function PhotoChoices({ appearance, set, photos: actions, preview, onDraf
   const dim = chosen?.dim ?? DEFAULT_PHOTO_ADJUST.dim;
   const tint = chosen?.tint ?? DEFAULT_PHOTO_ADJUST.tint;
   const tiles = useMemo(
-    () => appearance.photos.map((p, i) => ({ photo: p, name: `Photo ${i + 1}`, look: photoLook(preset, p, { kind: 'photo', uri: p.uri, ...DEFAULT_PHOTO_ADJUST, blur: TILE_BLUR, dim, tint }) })),
-    [appearance.photos, preset, dim, tint],
+    () => appearance.photos.map((p, i) => ({ photo: p, name: `Photo ${i + 1}`, look: photoLook(GRAPHITE, p, { kind: 'photo', uri: p.uri, ...DEFAULT_PHOTO_ADJUST, blur: TILE_BLUR, dim, tint }) })),
+    [appearance.photos, dim, tint],
   );
   const current = chosen ? appearance.photos.find((p) => p.uri === chosen.uri) : undefined;
 
@@ -156,7 +155,7 @@ export function PhotoChoices({ appearance, set, photos: actions, preview, onDraf
           {shown?.raised ? <Hint>{`Dimmed to ${shown.dim}% on screen, so text stays easy to read on this photo.`}</Hint> : null}
           <View style={shared.segments} accessibilityRole="radiogroup">
             <Segment label="No tint" on={!chosen.tint} onPress={() => change({ tint: false }, true)} />
-            <Segment label="Theme tint" a11y={`Tint the photo in the theme’s colour`} on={chosen.tint} onPress={() => change({ tint: true }, true)} />
+            <Segment label="Soft tint" a11y="Tint the photo a soft grey" on={chosen.tint} onPress={() => change({ tint: true }, true)} />
           </View>
           <View style={shared.links}>
             <LinkButton label="Remove this photo" onPress={() => remove(chosen.uri, tiles.find((t) => t.photo.uri === chosen.uri)?.name ?? 'this photo')} />

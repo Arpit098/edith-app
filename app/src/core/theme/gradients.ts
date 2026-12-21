@@ -1,6 +1,5 @@
-// Gradients for Settings → Appearance: the gradient backgrounds (presets and the ones built with
-// "Custom…"), the gradient bubbles, and the accent colours. Pure data and colour maths; themes.ts
-// turns them into the drawn background and the bubbles' glass, and tests their contrast.
+// Gradients for Settings → Background: the gradient backgrounds (presets and the ones built with
+// "Custom…"). Pure data and colour maths; themes.ts turns them into the drawn background.
 //
 // Readability is built in, not left to taste: every background stop is "tamed" to a luminance cap
 // (its intensity sets the cap), so the app's text and dim text read at 4.5:1 or more directly on any
@@ -150,52 +149,9 @@ export const GRADIENT_BACKGROUNDS: readonly GradientBackground[] = [
   { id: 'nebula-drift', name: 'Nebula drift', spec: g(['#FF6FD8', '#3813C2', '#0B0320'], 330, 'radial'), drift: true },
 ];
 
-// ---- gradient bubbles ----
+// ---- the builder ----
 
-/** A bubble's gradient: two stops and an angle. */
-export interface BubbleGradient {
-  stops: [string, string];
-  angle: number;
-}
-
-export const BUBBLE_GRADIENTS: readonly { id: string; name: string; gradient: BubbleGradient }[] = [
-  { id: 'grad-sunset', name: 'Sunset', gradient: { stops: ['#FF7E5F', '#C44569'], angle: 135 } },
-  { id: 'grad-ocean', name: 'Ocean', gradient: { stops: ['#2E8BC0', '#3D5AD9'], angle: 135 } },
-  { id: 'grad-aurora', name: 'Aurora', gradient: { stops: ['#22A699', '#6C5BD9'], angle: 135 } },
-  { id: 'grad-neon', name: 'Neon', gradient: { stops: ['#E040FB', '#536DFE'], angle: 90 } },
-  { id: 'grad-ember', name: 'Ember', gradient: { stops: ['#F2994A', '#E5536A'], angle: 135 } },
-  { id: 'grad-mint', name: 'Mint', gradient: { stops: ['#4CAF50', '#22A699'], angle: 90 } },
-  { id: 'grad-berry', name: 'Berry', gradient: { stops: ['#E07BC4', '#9B7CF0'], angle: 135 } },
-  { id: 'grad-steel', name: 'Steel', gradient: { stops: ['#8A94A3', '#3D7FD9'], angle: 180 } },
-];
-
-export const CUSTOM_BUBBLE = 'custom'; // a side's bubble choice when it's that side's own gradient
-
-export function normalizeBubbleGradient(v: unknown): BubbleGradient | null {
-  const spec = normalizeGradient(v);
-  return spec ? { stops: [spec.stops[0]!, spec.stops[1]!], angle: spec.angle } : null;
-}
-
-/** Where the builder starts for a new background gradient and a new bubble gradient. */
 export const NEW_BACKGROUND_GRADIENT: GradientSpec = { stops: ['#9B7CF0', '#2E8BC0'], angle: 180, kind: 'linear', intensity: DEFAULT_INTENSITY };
-export const NEW_BUBBLE_GRADIENT: BubbleGradient = { stops: ['#3D7FD9', '#9B7CF0'], angle: 135 };
-
-// ---- accents ----
-
-/** Accent colours that override the theme's: light enough to read as text on every background (tested). */
-export const ACCENTS: readonly { id: string; name: string; color: string }[] = [
-  { id: 'blue', name: 'Blue', color: '#7CAEDC' },
-  { id: 'sky', name: 'Sky', color: '#5CC8E8' },
-  { id: 'teal', name: 'Teal', color: '#4FD1C5' },
-  { id: 'green', name: 'Green', color: '#8FD39C' },
-  { id: 'lime', name: 'Lime', color: '#C5E86C' },
-  { id: 'yellow', name: 'Yellow', color: '#F2C94C' },
-  { id: 'orange', name: 'Orange', color: '#F5B070' },
-  { id: 'red', name: 'Red', color: '#FF8A8A' },
-  { id: 'pink', name: 'Pink', color: '#F2A0B8' },
-  { id: 'purple', name: 'Purple', color: '#B9A3F5' },
-  { id: 'grey', name: 'Grey', color: '#B9C2CF' },
-];
 
 /** The builder's palette: colours to pick a stop from (or use the hue and brightness sliders). */
 export const STOP_PALETTE: readonly { name: string; color: string }[] = [
