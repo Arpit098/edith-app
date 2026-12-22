@@ -11,6 +11,7 @@ import { useStore } from '../../../core/store';
 import type { PickedWallpaper } from '../../../core/ports';
 import {
   AppearanceContext,
+  chat,
   colors,
   DEFAULT_PHOTO_ADJUST,
   hexToHsv,
@@ -86,7 +87,7 @@ describe('Background', () => {
   it('the preview’s card and bubbles are the app’s flat surfaces', () => {
     const r = mount(createAppearanceStore(undefined));
     const fills = previewRoot(r).findAll((n) => n.props.style && StyleSheet.flatten(n.props.style).backgroundColor).map((n) => StyleSheet.flatten(n.props.style).backgroundColor);
-    expect(fills).toEqual(expect.arrayContaining([colors.card, colors.userBubble, colors.assistantBubble]));
+    expect(fills).toEqual(expect.arrayContaining([colors.card, chat.mine, chat.edith]));
   });
 
   it('a background choice redraws the backdrop, gradients included', () => {

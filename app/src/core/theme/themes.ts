@@ -7,7 +7,7 @@
 import { composite, contrast, luminance, type Rgb } from './contrast';
 import { anglePoints, GRADIENT_BACKGROUNDS, hexOf, MAX_CUSTOM, normalizeGradient, radialCenter, tame, type CustomGradient, type GradientSpec } from './gradients';
 import { isPhotoBackground, normalizePhotoBackground, normalizePhotos, PHOTO_DIM_LIMIT, type Photo, type PhotoBackground, type PhotoFocus } from './photos';
-import { colors, rgbaOf } from './tokens';
+import { chat, colors, rgbaOf } from './tokens';
 
 export * from './gradients';
 export * from './photos';
@@ -219,10 +219,13 @@ export interface BubbleLook {
   inkDim: string; // captions (time, ticks, "voice")
   inkSoft: string; // the quote's pane inside the bubble
   quoteDim: string; // the quote's text on that pane
+  /** Drawn over the fill, left to right (Arpit's bubbles): `fill` is its middle colour. */
+  gradient?: readonly string[];
 }
 
-const MY_BUBBLE: BubbleLook = { fill: colors.userBubble, edge: colors.hairline, ink: colors.text, inkDim: colors.textDim, inkSoft: 'rgba(255, 255, 255, 0.07)', quoteDim: colors.textDim };
-const EDITH_BUBBLE: BubbleLook = { ...MY_BUBBLE, fill: colors.assistantBubble };
+// Arpit's: the chat gradient with white text; EDITH's: dark grey (tokens `chat`).
+const MY_BUBBLE: BubbleLook = { fill: chat.mine, edge: 'rgba(255, 255, 255, 0.10)', ink: '#FFFFFF', inkDim: 'rgba(255, 255, 255, 0.92)', inkSoft: 'rgba(0, 0, 0, 0.22)', quoteDim: 'rgba(255, 255, 255, 0.92)', gradient: chat.gradient };
+const EDITH_BUBBLE: BubbleLook = { fill: chat.edith, edge: colors.hairline, ink: colors.text, inkDim: colors.textDim, inkSoft: 'rgba(255, 255, 255, 0.07)', quoteDim: colors.textDim };
 
 /** A bubble's face as view style: its fill and a hairline edge. */
 export function bubbleFace(b: BubbleLook) {

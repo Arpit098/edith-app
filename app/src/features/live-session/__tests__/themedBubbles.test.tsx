@@ -1,4 +1,4 @@
-// The chat's bubbles: each side's flat fill and hairline edge, its ink for the text, the captions
+// The chat's bubbles: Arpit's on the chat gradient, EDITH's flat grey; each side's ink for the text, the captions
 // and the quote (on its own pane), no extra view and no clipping per bubble (cheap in long lists).
 
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
@@ -55,11 +55,11 @@ describe('chat bubbles', () => {
     expect(style(hers).backgroundColor).toBe(t.edith.fill);
     expect(style(textOf(r, 'Done.')).color).toBe(t.edith.ink);
     expect(t.my.fill).not.toBe(t.edith.fill); // the two sides tell apart
-    // No gradient view and no clipping per bubble (cheap in long lists).
-    for (const b of [mine, hers]) {
-      expect(gradients(b)).toHaveLength(0);
-      expect(style(b).overflow).toBeUndefined();
-    }
+    // Arpit's: the chat gradient, clipped to its corners; EDITH's: flat, nothing extra.
+    expect(gradients(mine).some((g) => JSON.stringify(g.props.colors) === JSON.stringify(t.my.gradient))).toBe(true);
+    expect(style(mine).overflow).toBe('hidden');
+    expect(gradients(hers)).toHaveLength(0);
+    expect(style(hers).overflow).toBeUndefined();
   });
 
   it('are opaque on every background', () => {
