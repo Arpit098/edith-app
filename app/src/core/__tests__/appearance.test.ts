@@ -1,7 +1,7 @@
 // The appearance store: read at start (garbled or missing gives the defaults), each change shown at
 // once and written once the changes pause, a change made before the read wins, nothing lost on exit.
 
-import { APPEARANCE_KEY, createAppearanceStore, withoutMissing, withoutPhoto, withPhoto } from '../appearance';
+import { APPEARANCE_KEY, APPEARANCE_RESET, createAppearanceStore, withoutMissing, withoutPhoto, withPhoto } from '../appearance';
 import type { PickedWallpaper, WallpaperFiles } from '../ports';
 import { DEFAULT_APPEARANCE, DEFAULT_BACKGROUND, DEFAULT_PHOTO_ADJUST, MAX_PHOTOS, resolveTheme, type PhotoBackground } from '../theme';
 import { MemoryStorage } from '../../testing/fakes';
@@ -18,9 +18,26 @@ describe('appearance store', () => {
     expect(s.store.get()).toEqual(DEFAULT_APPEARANCE); // the glass design's fields dropped, the broken background reset
   });
 
-  it('reads what the glass design saved (its background kept, the rest dropped), and saves custom backgrounds back whole', async () => {
+  it('a value saved before the redesign is let go once: the default background, no custom gradients, and that is saved', async () => {
     const data = new MemoryStorage();
-    data.data.set(APPEARANCE_KEY, JSON.stringify({ theme: 'rose', myBubble: 'yellow', edithBubble: null, background: 'dots', glass: 35 }));
+    const custom = { id: 'custom-1', stops: ['#FF7E5F', '#2C1E4A'], angle: 180, kind: 'radial' as const, intensity: 40 };
+    data.data.set(APPEARANCE_KEY, JSON.stringify({ theme: 'rose', background: 'custom-1', customGradients: [custom], glass: 35 }));
+    const s = createAppearanceStore(data);
+    await s.load();
+    expect(s.store.get()).toEqual(DEFAULT_APPEARANCE);
+    await jest.advanceTimersByTimeAsync(500);
+    expect(JSON.parse(data.data.get(APPEARANCE_KEY)!)).toEqual({ ...DEFAULT_APPEARANCE, reset: APPEARANCE_RESET });
+    // Chosen again after the reset, it stays.
+    s.set({ background: 'dots' });
+    s.flush();
+    const again = createAppearanceStore(data);
+    await again.load();
+    expect(again.store.get()).toEqual({ ...DEFAULT_APPEARANCE, background: 'dots' });
+  });
+
+  it('reads what was saved since the reset (other fields dropped), and saves custom backgrounds back whole', async () => {
+    const data = new MemoryStorage();
+    data.data.set(APPEARANCE_KEY, JSON.stringify({ theme: 'rose', myBubble: 'yellow', background: 'dots', reset: APPEARANCE_RESET }));
     const s = createAppearanceStore(data);
     await s.load();
     expect(s.store.get()).toEqual({ ...DEFAULT_APPEARANCE, background: 'dots' });
@@ -119,9 +136,17 @@ const PHOTO = { uri: 'file:///docs/wallpapers/a.jpg', width: 1080, height: 1440,
 const ON_PHOTO = { kind: 'photo', uri: PHOTO.uri, blur: 6, dim: 50, focus: 'end', tint: true } as const;
 
 describe('wallpaper photos', () => {
-  it('a stored photo background loads back whole, and settings from before photos load with none', async () => {
+  it('the reset deletes the old wallpaper files; a stored photo background loads back whole', async () => {
+    const old = new MemoryStorage();
+    old.data.set(APPEARANCE_KEY, JSON.stringify({ photos: [PHOTO], background: ON_PHOTO })); // before the redesign
+    const oldFiles = fakeWallpapers([PHOTO.uri]);
+    const before = createAppearanceStore(old, oldFiles);
+    await before.load();
+    expect(before.store.get()).toEqual(DEFAULT_APPEARANCE);
+    expect([...oldFiles.disk]).toEqual([]);
+
     const data = new MemoryStorage();
-    data.data.set(APPEARANCE_KEY, JSON.stringify({ theme: 'rose', background: 'sunset', glass: 35 })); // the glass design's
+    data.data.set(APPEARANCE_KEY, JSON.stringify({ background: 'sunset', reset: APPEARANCE_RESET }));
     const files = fakeWallpapers();
     const s = createAppearanceStore(data, files);
     await s.load();
@@ -137,7 +162,7 @@ describe('wallpaper photos', () => {
   it('a photo whose file is gone at startup is dropped, the background falls back to the default, and that is saved', async () => {
     const data = new MemoryStorage();
     const other = { ...PHOTO, uri: 'file:///docs/wallpapers/b.jpg' };
-    data.data.set(APPEARANCE_KEY, JSON.stringify({ photos: [PHOTO, other], background: ON_PHOTO }));
+    data.data.set(APPEARANCE_KEY, JSON.stringify({ photos: [PHOTO, other], background: ON_PHOTO, reset: APPEARANCE_RESET }));
     const files = fakeWallpapers([other.uri, 'file:///docs/wallpapers/orphan.jpg']); // a.jpg is gone
     const s = createAppearanceStore(data, files);
     await s.load();
@@ -165,7 +190,7 @@ describe('wallpaper photos', () => {
   it('a change made before the read: the files of both the saved photos and the ones in memory are kept', async () => {
     const data = new MemoryStorage();
     const other = { ...PHOTO, uri: 'file:///docs/wallpapers/b.jpg' };
-    data.data.set(APPEARANCE_KEY, JSON.stringify({ photos: [PHOTO], background: ON_PHOTO }));
+    data.data.set(APPEARANCE_KEY, JSON.stringify({ photos: [PHOTO], background: ON_PHOTO, reset: APPEARANCE_RESET }));
     const files = fakeWallpapers([PHOTO.uri, other.uri, 'file:///docs/wallpapers/stray.jpg']);
     const s = createAppearanceStore(data, files);
     s.set({ photos: [other], background: { ...ON_PHOTO, uri: other.uri } }); // wins over the saved one

@@ -1,7 +1,7 @@
 // Feature contract and registry. Each folder in src/features/ exports one FeatureModule.
 // Features may import from core/, common/ and ui/, never from another feature or from adapters/.
 
-import type { ComponentType } from 'react';
+import { createContext, useContext, type ComponentType } from 'react';
 import type { Api } from './api';
 import type { Connection } from './connection';
 import type { EventBus } from './events';
@@ -57,19 +57,37 @@ export interface SettingsSection {
   layout?: 'card' | 'full';
 }
 
-/** A tile in the Tools launcher grid. Most features are tools; the navigation menu lists only a handful of main screens. */
+/**
+ * A tool: a card on Home and in the drawer, and a tile in the Tools grid. It either opens one of its
+ * feature's screens (`screen`), or opens the chat with `prompt` already in the message box, for
+ * Arpit to finish and send (`prompt`). Exactly one of the two.
+ */
 export interface Tool {
-  title: string; // tile label, e.g. "Reminders"
+  title: string; // e.g. "Reminders"
   icon: string; // a MaterialCommunityIcons name, e.g. "alarm"
-  screen: string; // the Screen.name it opens; must be one of this feature's screens
+  /** One short line under the title on Home, e.g. "Set one in plain words". */
+  detail?: string;
+  screen?: string; // the Screen.name it opens; must be one of this feature's screens
+  prompt?: string; // the message the chat starts with, e.g. "Remind me to "
 }
 
+/** What a screen needs to show and use the loaded tools (the shell provides it). */
+export interface ToolsValue {
+  tools: readonly Tool[];
+  use(tool: Tool): void;
+}
+
+/** The loaded tools, for Home and the drawer; empty outside the shell (tests). */
+export const ToolsContext = createContext<ToolsValue>({ tools: [], use: () => {} });
+export const useTools = () => useContext(ToolsContext);
+
 /**
- * Where a panel shows. "banner": above every screen (e.g. pending approvals). "header": the
+ * Where a panel shows. "drawer": in the drawer, under the main screens (the recent conversations).
+ * "banner": above every screen (e.g. pending approvals). "header": the
  * header's left side (the live session's status chip); the first one loaded is shown, and the
  * shell's connection dot only when there's none.
  */
-export type PanelSlot = 'banner' | 'header';
+export type PanelSlot = 'banner' | 'header' | 'drawer';
 
 /** What the shell hands a panel: where its popup goes (just under the header). */
 export interface PanelProps {
@@ -87,7 +105,8 @@ export interface FeatureModule {
   id: string; // matches the folder name
   screens?: Screen[];
   settings?: SettingsSection[];
-  tool?: Tool; // add a tile to the Tools grid instead of (or as well as) a bottom tab
+  tool?: Tool; // add a tool (Home, the drawer and the Tools grid) instead of (or as well as) a menu entry
+  tools?: Tool[]; // several, e.g. the chat's quick tools
   panels?: Panel[];
   /** Called once at startup. Subscribe to events here; return a cleanup function if needed. */
   setup?: (ctx: FeatureContext) => void | (() => void);
@@ -115,12 +134,15 @@ export function loadFeatures(features: FeatureModule[], ctx: FeatureContext): Lo
       for (const s of f.screens ?? []) {
         if (names.has(s.name)) throw new Error(`screen "${s.name}" already registered`);
       }
-      if (f.tool) {
-        const screen = f.tool.screen;
-        if (!(f.screens ?? []).some((s) => s.name === screen)) {
-          throw new Error(`tool "${f.tool.title}" opens screen "${screen}", which this feature doesn't have`);
+      const featureTools = [...(f.tool ? [f.tool] : []), ...(f.tools ?? [])];
+      for (const t of featureTools) {
+        if (!!t.screen === !!t.prompt) throw new Error(`tool "${t.title}" needs a screen or a prompt (one of the two)`);
+        if (t.screen) {
+          if (!(f.screens ?? []).some((s) => s.name === t.screen)) {
+            throw new Error(`tool "${t.title}" opens screen "${t.screen}", which this feature doesn't have`);
+          }
+          if (toolScreens.has(t.screen)) throw new Error(`a tool for screen "${t.screen}" is already registered`);
         }
-        if (toolScreens.has(screen)) throw new Error(`a tool for screen "${screen}" is already registered`);
       }
       const cleanup = f.setup?.(ctx);
       if (cleanup) cleanups.push(cleanup);
@@ -129,9 +151,9 @@ export function loadFeatures(features: FeatureModule[], ctx: FeatureContext): Lo
       out.screens.push(...(f.screens ?? []));
       out.settings.push(...(f.settings ?? []));
       out.panels.push(...(f.panels ?? []));
-      if (f.tool) {
-        toolScreens.add(f.tool.screen);
-        out.tools.push(f.tool);
+      for (const t of featureTools) {
+        if (t.screen) toolScreens.add(t.screen);
+        out.tools.push(t);
       }
     } catch (e) {
       console.warn(`[edith] feature ${f.id} failed to load`, e);

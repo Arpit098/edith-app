@@ -1,11 +1,12 @@
-// Sessions: Home (the app opens here: a greeting, New conversation, Continue and the recent
-// conversations) and Conversations (all of them, searchable; switch, rename or start a new one).
-// Both open the live chat through the shell (app.open) once a conversation is picked or started.
+// Sessions: Home (the app opens here: a greeting, New chat and Talk, the tools and quick asks),
+// Conversations (all of them, searchable; switch, rename or start a new one) and the drawer's recent
+// conversations. Each opens the live chat through the shell (app.open) once one is picked or started.
 
 import type { EventBus } from '../../core/events';
 import { localEvent } from '../../core/events';
 import type { FeatureModule } from '../../core/feature';
 import { toast } from '../../ui/toast';
+import { DrawerRecent } from './DrawerRecent';
 import { HomeScreen, type HomeActions } from './HomeScreen';
 import { createSessionsModel, type SessionsModel } from './model';
 import { SessionsScreen } from './SessionsScreen';
@@ -21,14 +22,26 @@ export function createHomeActions(bus: EventBus): HomeActions {
       // The chat's own link action: its box focused once it's drawn (not guarded: no mic or camera).
       if (type) bus.publish(localEvent('app.link', { screen: 'live', action: 'type', trusted: false }));
     },
+    talk() {
+      bus.publish(localEvent('app.open', { screen: 'live' }));
+      // Our own button, so the guarded listen action is allowed (an outside link's is not).
+      bus.publish(localEvent('app.link', { screen: 'live', action: 'listen', trusted: true }));
+    },
     openAll() {
       bus.publish(localEvent('app.open', { screen: 'sessions' }));
+    },
+    openTools() {
+      bus.publish(localEvent('app.open', { screen: 'tools' }));
     },
   };
 }
 
 function Home() {
   return model && actions ? <HomeScreen model={model} actions={actions} /> : null;
+}
+
+function Recent() {
+  return model && actions ? <DrawerRecent model={model} actions={actions} /> : null;
 }
 
 function All() {
@@ -41,6 +54,7 @@ const sessions: FeatureModule = {
     { name: 'home', title: 'Home', component: Home, tab: true, icon: 'home-outline' },
     { name: 'sessions', title: 'Conversations', component: All, tab: true, icon: 'history' },
   ],
+  panels: [{ slot: 'drawer', component: Recent }],
   setup: ({ bus, api }) => {
     const m = createSessionsModel(bus, api, toast);
     const a = createHomeActions(bus);

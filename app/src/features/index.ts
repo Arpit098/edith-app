@@ -12,6 +12,7 @@ import liveSession from './live-session';
 import liveStatus from './live-status';
 import notifications from './notifications';
 import push from './push';
+import quickTools from './quick-tools';
 import sessions from './sessions';
 import wakeword from './wakeword';
 import widgets from './widgets';
@@ -19,6 +20,7 @@ import widgets from './widgets';
 export const features: FeatureModule[] = [
   sessions, // Home first: the app opens on it; then Conversations
   liveSession,
+  quickTools, // Reminders, Research, Email…: cards on Home that start the chat
   approvals,
   backup, // the backup AI's pill while Claude is at its limit
   commands,

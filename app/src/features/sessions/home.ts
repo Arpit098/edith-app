@@ -3,6 +3,7 @@
 // the search filter. No React here, so it's tested on its own.
 
 import type { Session } from '../../core/api';
+import type { Tool } from '../../core/feature';
 
 export const OWNER = 'Arpit';
 
@@ -56,7 +57,23 @@ export function filterSessions(list: readonly Session[], query: string): Session
   });
 }
 
-/** The few most recent conversations for Home, newest first. */
+/** One-tap requests on Home (they start the chat's message; nothing is sent until Arpit sends it). */
+export const QUICK_ASKS: readonly Tool[] = [
+  { title: 'Plan my day', icon: 'white-balance-sunny', prompt: 'Plan my day: my calendar, reminders and anything urgent in email.' },
+  { title: 'Show changes', icon: 'source-branch', prompt: 'show changes' },
+  { title: "What's running?", icon: 'lightning-bolt-outline', prompt: "What's running right now, and is anything waiting on me?" },
+  { title: 'My reminders', icon: 'format-list-checks', prompt: 'List my reminders.' },
+];
+
+/**
+ * The tools Home shows: the chat's quick tools (a prompt) first, in their order, then the screen
+ * tools (Commands, Wake word), up to `count`. The Tools page has them all.
+ */
+export function homeTools(tools: readonly Tool[], count: number): Tool[] {
+  return [...tools.filter((t) => t.prompt), ...tools.filter((t) => !t.prompt)].slice(0, count);
+}
+
+/** The few most recent conversations (the drawer), newest first. */
 export function recent(list: readonly Session[], count: number): Session[] {
   return [...list].sort((a, b) => b.updated - a.updated).slice(0, count);
 }

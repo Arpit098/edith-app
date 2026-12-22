@@ -39,7 +39,7 @@ const selectToggle = createSelector((s: WakewordState) => ({ enabled: s.enabled,
 const wakeword: FeatureModule = {
   id: 'wakeword',
   screens: [{ name: 'wakeword', title: 'Train wake word', component: Screen }],
-  tool: { title: 'Wake word', icon: 'account-voice', screen: 'wakeword' },
+  tool: { title: 'Wake word', icon: 'account-voice', detail: 'Train “Hey Edith”', screen: 'wakeword' },
   settings: [{ title: 'Wake word', component: Settings, group: 'voice', icon: 'account-voice', order: 20, summary: useSummary, toggle: useToggle }],
   setup: (ctx) => {
     const m = createWakewordModel({
