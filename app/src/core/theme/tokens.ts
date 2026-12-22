@@ -59,6 +59,20 @@ export function stopOf(css: string): { color: string; opacity: number } {
   return { color: `#${hex(r!)}${hex(g!)}${hex(b!)}`, opacity: a! };
 }
 
+/**
+ * The chat's colours (Arpit's reference, 22 Dec): a near-black page with a pink-to-violet glow at the
+ * top, Arpit's messages on a coral-pink to violet gradient (white text), EDITH's on dark grey.
+ */
+export const chat = {
+  bg: '#060607',
+  gradient: ['#C2406F', '#A62FB3', '#8A1FCF'] as readonly string[], // left to right: Arpit's bubbles, Send
+  glow: ['rgba(206, 52, 160, 0.30)', 'rgba(130, 40, 200, 0.10)', 'rgba(6, 6, 7, 0)'] as readonly string[], // top down
+  mine: '#A62FB3', // the gradient's middle: Arpit's bubble where a flat colour is needed
+  edith: '#222225',
+  ink: '#FFFFFF', // on the gradient (Send's arrow)
+  folds: ['#E0557F', '#C23BC0', '#8F2BE0', '#5B22B8'] as readonly string[], // the curtain (ui/Curtain): coral-pink, magenta, violet, deep purple
+} as const;
+
 export const radius = { s: 10, m: 16, l: 22, pill: 999 } as const;
 
 export const space = { xs: 4, s: 8, m: 12, l: 16, xl: 24 } as const;

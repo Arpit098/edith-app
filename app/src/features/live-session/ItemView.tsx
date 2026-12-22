@@ -11,6 +11,7 @@ import { DiffView } from '../../ui/DiffView';
 import { Icon } from '../../ui/Icon';
 import { ReplyButtons } from '../../ui/ReplyButtons';
 import { StatusTick } from '../../ui/StatusTick';
+import { Gradient } from '../../ui/Gradient';
 import { bubbleFace, colors, themedStyles, type, radius, space, useTheme, type Theme } from '../../core/theme';
 import { clockIST, formatBytes } from '../../common/format';
 import type { SentAttachment } from './attachments';
@@ -71,6 +72,7 @@ export const ItemView = memo(function ItemView({ item, onPress, tick, status, on
             accessibilityHint={retry ? 'Send again' : undefined}
             {...a11yReply}
           >
+            {theme.my.gradient ? <Gradient colors={theme.my.gradient} angle={90} style={StyleSheet.absoluteFill} /> : null}
             {from || item.voice ? <Text style={[styles.meta, ts.mineDim]}>{[from, item.voice ? '🎙 voice' : ''].filter(Boolean).join(' · ')}</Text> : null}
             {item.replyTo ? <QuoteView quote={item.replyTo} side="mine" onPress={onQuote ? () => onQuote(item.id, item.replyTo!.text) : undefined} /> : null}
             {item.attachments.length ? <SentAttachments list={item.attachments} /> : null}
@@ -243,7 +245,8 @@ const styles = StyleSheet.create({
   // changes only its colour, so the bubble never shifts by a pixel. Nothing inside needs clipping.
   bubble: { borderRadius: radius.l, paddingHorizontal: space.m, paddingVertical: space.s + 2, marginVertical: space.xs, maxWidth: '88%', borderWidth: 1 },
   userWrap: { alignSelf: 'flex-end', alignItems: 'flex-end', maxWidth: '88%', marginVertical: space.xs },
-  user: { borderBottomRightRadius: radius.s, maxWidth: '100%', marginVertical: 0 },
+  // Clipped: its gradient follows the rounded corners.
+  user: { borderBottomRightRadius: radius.s, maxWidth: '100%', marginVertical: 0, overflow: 'hidden' },
   quote: { borderLeftWidth: 3, borderRadius: radius.s, paddingHorizontal: space.s, paddingVertical: space.xs, marginBottom: space.xs },
   quoteFrom: { fontSize: type.size.caption, fontWeight: '700' },
   quoteText: { fontSize: type.size.small },

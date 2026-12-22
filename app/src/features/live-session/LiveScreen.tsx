@@ -3,8 +3,9 @@ import { ActivityIndicator, Alert, FlatList, StyleSheet, Text, TextInput, View, 
 
 import type { Command } from '../../core/api';
 import { createStore, useStore, type Store } from '../../core/store';
-import { colors, radius, space, type, useChrome, useTheme, withAlpha } from '../../core/theme';
+import { chat, colors, radius, space, type, useChrome, useTheme, withAlpha } from '../../core/theme';
 import { Empty } from '../../ui/Empty';
+import { Curtain } from '../../ui/Curtain';
 import { Gradient } from '../../ui/Gradient';
 import { Surface } from '../../ui/Surface';
 import { Icon } from '../../ui/Icon';
@@ -57,6 +58,9 @@ const FLASH_MS = 1600; // how long the message a quote jumped to stays marked
 
 const NO_FOCUS = createStore(false);
 const NO_PREFILL = createStore<string | null>(null);
+
+const GLOW_HEIGHT = 300;
+const CHAT_FADE = [withAlpha(chat.bg, 0), withAlpha(chat.bg, 0.85)] as const;
 
 export function LiveScreen({ model, voice, attach, received = null, menu, reply, workDetail, focus = NO_FOCUS, prefill = NO_PREFILL, haptic }: LiveScreenProps) {
   const items = useStore(model.store, selectItems);
@@ -166,8 +170,9 @@ export function LiveScreen({ model, voice, attach, received = null, menu, reply,
   const below = chromeInsets.bottom + composerHeight;
   // The newest row clears the composer with room to spare; rows scrolled down under it fade out behind it.
   const listInsets = useMemo(() => ({ paddingBottom: chromeInsets.top + space.s, paddingTop: below + space.l }), [chromeInsets.top, below]);
-  const { bg } = useTheme();
-  const fade = useMemo(() => [withAlpha(bg, 0), withAlpha(bg, 0.85)] as const, [bg]);
+  // The chat's own page (Arpit's reference, 22 Dec): near-black with a pink-to-violet glow at the top,
+  // whatever the background chosen for the rest of the app.
+  const fade = CHAT_FADE;
   // The composer's menu (`menu`): its button (in the composer) and its panel (over the whole
   // screen, so a tap anywhere outside closes it) share it; toggling it re-renders only those two
   // and the transcript's wrapper (hidden from TalkBack while the menu is open).
@@ -183,6 +188,11 @@ export function LiveScreen({ model, voice, attach, received = null, menu, reply,
   return (
     <ReceivedContext.Provider value={received}>
     <View style={styles.screen}>
+      <View style={styles.page} pointerEvents="none" testID="chat-page">
+        {/* A soft wash, and over it the curtain's folds flowing (ui/Curtain). */}
+        <Gradient colors={chat.glow} angle={180} style={[styles.glow, { top: chromeInsets.top, height: GLOW_HEIGHT }]} />
+        <Curtain style={{ top: chromeInsets.top, height: GLOW_HEIGHT * 1.4 }} />
+      </View>
       <Transcript menu={menu}>
         {items.length ? (
           <WorkDetailContext.Provider value={detail}>
@@ -489,7 +499,7 @@ const RoundButton = memo(function RoundButton({ onPress, disabled, label, expand
   );
 });
 
-/** Send, inside the pill: a white circle with a dark arrow; dim until there's something to send. */
+/** Send, inside the pill: a round chat-gradient button with a white arrow; dim until there's something to send. */
 const SendButton = memo(function SendButton({ onPress, disabled, busy }: { onPress: () => void; disabled: boolean; busy: boolean }) {
   const off = disabled || busy;
   return (
@@ -501,7 +511,8 @@ const SendButton = memo(function SendButton({ onPress, disabled, busy }: { onPre
       accessibilityLabel={busy ? 'Send (waiting for the upload)' : 'Send'}
       accessibilityState={{ disabled: off, busy }}
     >
-      {busy ? <ActivityIndicator color={colors.textDim} /> : <Icon name="arrow-up" size={SEND_ICON} color={off ? colors.textFaint : colors.accentText} />}
+      {off ? null : <Gradient colors={chat.gradient} angle={90} style={StyleSheet.absoluteFill} />}
+      {busy ? <ActivityIndicator color={colors.textDim} /> : <Icon name="arrow-up" size={SEND_ICON} color={off ? colors.textFaint : chat.ink} />}
     </Squish>
   );
 });
@@ -543,6 +554,8 @@ const SEND_ICON = 20;
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  page: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: chat.bg },
+  glow: { position: 'absolute', left: 0, right: 0 },
   list: { paddingHorizontal: space.m, paddingTop: space.s, flexGrow: 1 },
   older: { padding: space.m },
   composerSlot: { position: 'absolute', left: 0, right: 0 },
@@ -561,7 +574,7 @@ const styles = StyleSheet.create({
   pillRow: { flexDirection: 'row', alignItems: 'flex-end', paddingRight: (ROUND - SEND) / 2 },
   inline: { width: 40, height: ROUND, alignItems: 'center', justifyContent: 'center' },
   send: { width: SEND, height: SEND, borderRadius: SEND / 2, marginBottom: (ROUND - SEND) / 2, alignItems: 'center', justifyContent: 'center' },
-  sendOn: { backgroundColor: colors.accent },
+  sendOn: { backgroundColor: chat.mine, overflow: 'hidden' },
   sendOff: { backgroundColor: colors.cardRaised },
   voiceError: { color: colors.danger, fontSize: type.size.small, paddingHorizontal: space.m, paddingTop: space.s },
   input: { flex: 1, color: colors.text, paddingLeft: space.l, paddingRight: space.s, paddingVertical: 13, fontSize: type.size.body, maxHeight: 140, minHeight: ROUND },
