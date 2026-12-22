@@ -51,7 +51,7 @@ function All() {
 const sessions: FeatureModule = {
   id: 'sessions',
   screens: [
-    { name: 'home', title: 'Home', component: Home, tab: true, icon: 'home-outline' },
+    { name: 'home', clearHeader: true, title: 'Home', component: Home, tab: true, icon: 'home-outline' },
     { name: 'sessions', title: 'Conversations', component: All, tab: true, icon: 'history' },
   ],
   panels: [{ slot: 'drawer', component: Recent }],

@@ -29,6 +29,7 @@ interface Route {
   title: string;
   icon: string;
   component: ComponentType;
+  clearHeader?: boolean;
 }
 
 const selectLink = (s: ConnectionState) => s.link;
@@ -73,7 +74,7 @@ function Main({ loaded, connection, brandFont, links }: { loaded: LoadedFeatures
       { name: 'tools', title: 'Tools', icon: 'view-grid-outline', component: ToolsScreen },
       { name: 'settings', title: 'Settings', icon: 'cog-outline', component: () => <SettingsScreen connection={connection} sections={loaded.settings} open={settingsPage} /> },
     ];
-    const featureRoutes: Route[] = loaded.screens.map((s) => ({ name: s.name, title: s.title, icon: s.icon ?? 'circle-outline', component: s.component }));
+    const featureRoutes: Route[] = loaded.screens.map((s) => ({ name: s.name, title: s.title, icon: s.icon ?? 'circle-outline', component: s.component, clearHeader: s.clearHeader }));
     const all = [...featureRoutes, ...own];
     const tabList = all.filter((r) => tabNames.has(r.name));
     return { tabs: tabList, routes: new Map(all.map((r) => [r.name, r])), home: tabList[0]!.name };
@@ -160,7 +161,8 @@ function Main({ loaded, connection, brandFont, links }: { loaded: LoadedFeatures
   const drawerPanels = useMemo(() => loaded.panels.filter((p) => p.slot === 'drawer'), [loaded]);
   const HeaderPanel = headerPanel?.component;
   const HeaderOverlay = headerPanel?.overlay;
-  const onHome = top === home && !stacked;
+  // Clear over a screen that draws its own top (Home, the chat); a flat bar elsewhere.
+  const clear = !stacked && !!route?.clearHeader;
   const title = top === home || !route ? APP_TITLE : route.title;
   // Only the E.D.I.T.H heading takes Michroma (once loaded); other pages' titles keep the system font.
   const brand = brandFont && title === APP_TITLE;
@@ -189,8 +191,7 @@ function Main({ loaded, connection, brandFont, links }: { loaded: LoadedFeatures
         </View>
       </ChromeContext.Provider>
 
-      {/* On Home the header is clear, over the background like the greeting under it; elsewhere a flat bar. */}
-      <Surface level="surface" radius={0} edges={onHome ? false : { bottom: true }} style={[styles.header, onHome && styles.headerClear]}>
+      <Surface level="surface" radius={0} edges={clear ? false : { bottom: true }} style={[styles.header, clear && styles.headerClear]}>
         <View onLayout={onHeaderLayout} style={{ paddingTop: insets.top }}>
           {/* [☰]      E.D.I.T.H      [● bubble 0:42] (Arpit, 21 Dec); other screens show their own title. */}
           <View style={styles.headerRow} onLayout={box.onRow} testID="header-row">

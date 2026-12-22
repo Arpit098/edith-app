@@ -59,6 +59,48 @@ export function stopOf(css: string): { color: string; opacity: number } {
   return { color: `#${hex(r!)}${hex(g!)}${hex(b!)}`, opacity: a! };
 }
 
+/** A soft ellipse of the silk curtain (ui/Silk): sizes in widths of the screen. */
+export interface SilkPatch {
+  c: string; // '#rrggbb'
+  x: number; // centre
+  y: number;
+  rx: number;
+  ry: number;
+  rot: number; // degrees
+  a: number; // opacity at the centre
+  m: number; // where the middle stop sits (0..1)
+  k: number; // opacity there, of `a`
+}
+
+/**
+ * The silk curtain (Arpit's reference, 22 Dec), fitted to it pixel by pixel: a colour ramp across a
+ * fold tilted `angle` degrees (black, salmon, coral, magenta, pink: [distance across, colour]), a
+ * pink wash in the top-left corner, a hot-magenta patch near the top, a fade to the page from `y1`
+ * to `y2` ([offset, opacity]) and a soft shade in the bottom-right corner. In widths of the screen;
+ * the box is SILK_HEIGHT widths tall.
+ */
+export interface SilkSpec {
+  band: { angle: number; x: number; y: number; stops: readonly (readonly [number, string])[] };
+  wash: SilkPatch;
+  hot: SilkPatch;
+  fade: { y1: number; y2: number; stops: readonly (readonly [number, number])[] };
+  corner: SilkPatch;
+}
+
+const SILK: SilkSpec = {
+  band: {
+    angle: 41,
+    x: 0.0258,
+    y: -0.0171,
+    stops: [[-0.04, '#080607'], [0.03, '#482A2C'], [0.072, '#905255'], [0.118, '#B9686E'], [0.166, '#C06574'], [0.219, '#C65F83'], [0.289, '#C33D8C'], [0.36, '#BD3F8A'], [0.46, '#BC4A90'], [0.6, '#BB5491'], [0.7, '#B9548E']],
+  },
+  wash: { c: '#B63783', x: 0.204, y: 0.0045, rx: 0.347, ry: 0.253, rot: 8, a: 1, m: 0.45, k: 0.625 },
+  hot: { c: '#BA0496', x: 0.593, y: 0.0564, rx: 0.314, ry: 0.154, rot: 21.3, a: 1, m: 0.45, k: 0.865 },
+  fade: { y1: 0.37, y2: 0.6, stops: [[0, 0], [0.18, 0.06], [0.38, 0.24], [0.58, 0.55], [0.79, 0.85], [1, 1]] },
+  corner: { c: '#080607', x: 1.05, y: 0.55, rx: 0.38, ry: 0.22, rot: 0, a: 0.45, m: 0.5, k: 0.5 },
+};
+
+
 /**
  * The chat's colours (Arpit's reference, 22 Dec): a near-black page with a pink-to-violet glow at the
  * top, Arpit's messages on a coral-pink to violet gradient (white text), EDITH's on dark grey.
@@ -66,11 +108,11 @@ export function stopOf(css: string): { color: string; opacity: number } {
 export const chat = {
   bg: '#060607',
   gradient: ['#C2406F', '#A62FB3', '#8A1FCF'] as readonly string[], // left to right: Arpit's bubbles, Send
-  glow: ['rgba(206, 52, 160, 0.30)', 'rgba(130, 40, 200, 0.10)', 'rgba(6, 6, 7, 0)'] as readonly string[], // top down
   mine: '#A62FB3', // the gradient's middle: Arpit's bubble where a flat colour is needed
   edith: '#222225',
   ink: '#FFFFFF', // on the gradient (Send's arrow)
-  folds: ['#E0557F', '#C23BC0', '#8F2BE0', '#5B22B8'] as readonly string[], // the curtain (ui/Curtain): coral-pink, magenta, violet, deep purple
+  folds: ['#E0557F', '#C23BC0', '#8F2BE0', '#5B22B8'] as readonly string[], // coral-pink, magenta, violet, deep purple (the voice orb)
+  silk: SILK, // the silk curtain (ui/Silk), fitted to Arpit's reference
 } as const;
 
 export const radius = { s: 10, m: 16, l: 22, pill: 999 } as const;
