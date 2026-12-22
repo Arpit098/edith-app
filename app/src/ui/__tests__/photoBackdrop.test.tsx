@@ -5,7 +5,7 @@
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { Dimensions, Image, StyleSheet } from 'react-native';
 
-import { DEFAULT_APPEARANCE, PRESETS, photoLook, resolveTheme, ThemeContext, type Appearance, type Photo } from '../../core/theme';
+import { DEFAULT_APPEARANCE, GRAPHITE, photoLook, resolveTheme, ThemeContext, type Appearance, type Photo } from '../../core/theme';
 import { Ambient } from '../Ambient';
 
 const PHOTO: Photo = { uri: 'file:///docs/wallpapers/1.jpg', width: 1440, height: 960, tones: ['#203040'] };
@@ -40,7 +40,7 @@ describe('a photo backdrop', () => {
   });
 
   it('a thumbnail decodes small with its blur scaled to its size', () => {
-    const look = photoLook(PRESETS[0]!, PHOTO, APPEARANCE.background as never);
+    const look = photoLook(GRAPHITE, PHOTO, APPEARANCE.background as never);
     const r = render(<Ambient look={look} />);
     layout(r, 64, 64);
     const img = r.root.findByType(Image);

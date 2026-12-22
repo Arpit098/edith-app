@@ -47,7 +47,7 @@ export const VoiceBar = memo(function VoiceBar({ voice, onStop }: { voice: Voice
 });
 
 const styles = StyleSheet.create({
-  // Inside the composer's glass pill, in place of the text box: no card of its own.
+  // Inside the composer's pill, in place of the text box: no card of its own.
   bar: { flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 48, paddingLeft: space.l, paddingRight: space.xs },
   dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.danger },
   dotDim: { opacity: 0.35 },

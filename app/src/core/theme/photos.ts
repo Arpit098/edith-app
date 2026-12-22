@@ -1,5 +1,5 @@
-// Photo wallpapers (Settings → Appearance → Background → "Your photo…"): Arpit's own picture behind
-// the chat, under the glass. Pure data and maths; the picking, downscaling and files are an adapter's
+// Photo wallpapers (Settings → Background → "Your photo…"): Arpit's own picture behind every
+// screen. Pure data and maths; the picking, downscaling and files are an adapter's
 // (adapters/media/expo/wallpapers.ts), the drawing is ui/Ambient's, the readability themes.ts's.
 //
 // Readability can't be left to the photo: when a photo is picked, the adapter shrinks it to a small

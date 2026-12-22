@@ -1,234 +1,49 @@
-// Design tokens (PLAN.md §4.11, "Liquid Glass"): black and grey glass, white text, and the logo's
-// soft blue as the one accent. Every colour in the app comes from here; screens never use raw
-// colour values (src/__tests__/no-raw-colours.test.ts checks).
+// Design tokens (PLAN.md §4.11, "Graphite"; Arpit, 21 Dec: the glass look is gone): flat, opaque
+// dark-grey surfaces on a near-black background, white text, and white as the one accent (light
+// pills with dark text, like the reference). Every colour in the app comes from here; screens never
+// use raw colour values (src/__tests__/no-raw-colours.test.ts checks).
 
 /** The logo's colours (measured from app/assets/brand/edith-logo-source.jpg). */
 export const brand = {
-  blue: '#7CAEDC', // the rings' soft blue: the accent
+  blue: '#7CAEDC', // the rings' soft blue: the status orb and small marks
   ink: '#10171D', // the source's background: icon background layer and splash
 } as const;
 
 export const colors = {
-  bg: '#05070A', // near-black app background
-  ambient: 'rgba(124, 174, 220, 0.16)', // the soft blue glow behind the glass
-  ambientFar: 'rgba(124, 174, 220, 0.0)',
-  text: '#F2F4F7',
-  textDim: 'rgba(235, 240, 245, 0.62)',
-  textFaint: 'rgba(235, 240, 245, 0.38)',
-  textSecondary: '#D5DCE4', // secondary text on popup glass: opaque, never faded
-  textShadow: 'rgba(0, 0, 0, 0.85)', // the dark halo under popup labels and icons (legibleText)
-  accent: brand.blue,
-  accentText: '#04121F', // text on an accent fill
-  accentSoft: 'rgba(124, 174, 220, 0.20)',
+  bg: '#0B0B0C', // near-black app background
+  text: '#F4F4F5',
+  textDim: 'rgba(244, 244, 245, 0.60)',
+  textFaint: 'rgba(244, 244, 245, 0.38)',
+  textSecondary: '#C9C9CE', // secondary text on a card: opaque, never faded
+  accent: '#F4F4F5', // white pills (New chat, Send)
+  accentText: '#0B0B0C', // text on an accent fill
+  accentSoft: 'rgba(255, 255, 255, 0.12)',
   ok: '#8BD3A6',
   warn: '#E8C27A',
   warnSoft: 'rgba(232, 194, 122, 0.20)',
   danger: '#F08A8A',
   dangerSoft: 'rgba(240, 138, 138, 0.18)',
-  hairline: 'rgba(255, 255, 255, 0.10)',
+  hairline: 'rgba(255, 255, 255, 0.08)',
   scrim: 'rgba(0, 0, 0, 0.55)',
   ripple: 'rgba(255, 255, 255, 0.08)',
-  input: 'rgba(255, 255, 255, 0.06)',
-  card: 'rgba(255, 255, 255, 0.05)', // flat cards in lists (rows, chips, tool calls)
-  cardRaised: 'rgba(255, 255, 255, 0.09)', // a card that stands out (system messages)
-  // Bubbles and tool cards sit in long lists: flat (no blur), from the same palette.
-  userBubble: 'rgba(124, 174, 220, 0.24)',
-  assistantBubble: 'rgba(255, 255, 255, 0.07)',
+  // Surfaces, all opaque: the header and sheets, cards, and a card that stands out.
+  surface: '#161618', // the header, menus, sheets, the composer
+  card: '#1C1C1F', // cards and rows (the home tiles, conversations)
+  cardRaised: '#26262A', // a card that stands out (system messages, a pressed or current row)
+  input: '#232327', // text fields and the search box
+  userBubble: '#2A2A2E', // Arpit's messages
+  assistantBubble: '#18181B', // EDITH's messages
   code: 'rgba(0, 0, 0, 0.35)',
   diffAdd: 'rgba(139, 211, 166, 0.14)',
   diffAddText: '#A7E3BD',
   diffDel: 'rgba(240, 138, 138, 0.14)',
   diffDelText: '#F5B0B0',
   diffHunk: '#A9CBEF',
-  overlay: 'rgba(5, 7, 10, 0.66)', // over a thumbnail while it uploads
-  overlayStrong: 'rgba(5, 7, 10, 0.8)', // small controls on a thumbnail (remove)
+  overlay: 'rgba(11, 11, 12, 0.66)', // over a thumbnail while it uploads
+  overlayStrong: 'rgba(11, 11, 12, 0.8)', // small controls on a thumbnail (remove)
 } as const;
 
-/**
- * thin/regular/thick: chrome (the full frost and lens); control: the composer's pieces (a light
- * frost, as in Arpit's reference); panel: popups with text on them (menus, the status card).
- */
-export type GlassLevel = 'thin' | 'regular' | 'thick' | 'control' | 'panel';
-
-export interface GlassStyle {
-  blur: number; // blur radius, dp (the frost: strong enough that text behind can't be read)
-  tint: string; // laid over the frost
-  flat: string; // the fallback without blur (battery saver, before Android 12): a tinted pane
-  edge: readonly [string, string]; // the gradient light edge, top-left → bottom-right
-  highlight: string; // the inner glow along the top
-  // The lens (Android 13+, edith-glass's AGSL shader):
-  refraction: number; // how far the very edge bends the backdrop, dp (grows towards the edge)
-  bezel: number; // how wide the bending band at the edge is, dp (Arpit, 31 Oct: thin, a few dp)
-  dispersion: number; // red/blue split at the rim, dp (about 2 px on a 3x screen)
-  saturation: number; // 1 = unchanged; the frost lets colours glow through
-  lift: number; // added brightness, 0..1: the frost's slight glow
-  specular: number; // the thin highlight along the edge (brightest on top), 0..1
-  rimWidth: number; // that highlight's width, dp
-}
-
-/** Glass surfaces, from the lightest (small pills) to the heaviest (the header). */
-export const glass: Record<GlassLevel, GlassStyle> = {
-  thin: {
-    blur: 24,
-    tint: 'rgba(30, 34, 40, 0.30)',
-    flat: 'rgba(30, 34, 40, 0.92)',
-    edge: ['rgba(255, 255, 255, 0.22)', 'rgba(255, 255, 255, 0.04)'],
-    highlight: 'rgba(255, 255, 255, 0.06)',
-    refraction: 4,
-    bezel: 6,
-    dispersion: 0.6,
-    saturation: 1.6,
-    lift: 0.03,
-    specular: 0.45,
-    rimWidth: 1.2,
-  },
-  regular: {
-    blur: 28,
-    tint: 'rgba(26, 30, 36, 0.28)',
-    flat: 'rgba(26, 30, 36, 0.94)',
-    edge: ['rgba(255, 255, 255, 0.26)', 'rgba(255, 255, 255, 0.05)'],
-    highlight: 'rgba(255, 255, 255, 0.08)',
-    refraction: 5,
-    bezel: 7,
-    dispersion: 0.6,
-    saturation: 1.7,
-    lift: 0.04,
-    specular: 0.5,
-    rimWidth: 1.2,
-  },
-  thick: {
-    blur: 32,
-    tint: 'rgba(20, 23, 28, 0.38)',
-    flat: 'rgba(20, 23, 28, 0.96)',
-    edge: ['rgba(255, 255, 255, 0.30)', 'rgba(255, 255, 255, 0.06)'],
-    highlight: 'rgba(255, 255, 255, 0.10)',
-    refraction: 5,
-    bezel: 8,
-    dispersion: 0.5,
-    saturation: 1.5,
-    lift: 0.03,
-    specular: 0.4,
-    rimWidth: 1.2,
-  },
-  control: {
-    // The composer's pieces (Arpit's reference): a light, slightly blue frost, clearly lighter than
-    // the background, with the rim on top.
-    blur: 24,
-    tint: 'rgba(170, 190, 225, 0.20)',
-    flat: 'rgba(40, 46, 58, 0.96)',
-    edge: ['rgba(255, 255, 255, 0.26)', 'rgba(255, 255, 255, 0.05)'],
-    highlight: 'rgba(255, 255, 255, 0.07)',
-    refraction: 4,
-    bezel: 6,
-    dispersion: 0.6,
-    saturation: 1.7,
-    lift: 0.02,
-    specular: 0.45,
-    rimWidth: 1.2,
-  },
-  panel: {
-    // Popups carrying text (the menus, the status card): clear Liquid Glass with no pane of their own
-    // (Arpit, 31 Oct). What's behind shows through, lightly blurred and only faintly tinted, and bends
-    // in a thin band at the edge. The labels carry their own dark halo (legibleText) and a heavier
-    // weight instead of sitting on a scrim. The flat fallback (no blur to calm what's behind) keeps a
-    // tinted pane, so it still reads.
-    blur: 14, // just enough that what's behind turns to colour and shapes, not competing text
-    tint: 'rgba(16, 20, 28, 0.14)',
-    flat: 'rgba(24, 30, 42, 0.90)',
-    edge: ['rgba(255, 255, 255, 0.24)', 'rgba(255, 255, 255, 0.05)'],
-    highlight: 'rgba(255, 255, 255, 0.04)',
-    refraction: 4,
-    bezel: 6,
-    dispersion: 0.5,
-    saturation: 1.4,
-    lift: 0,
-    specular: 0.4,
-    rimWidth: 1.2,
-  },
-};
-
-/**
- * The chat bubbles' liquid glass (Arpit, 1 Nov: "the liquid feel"), at 60%; themes.ts bubbleLensAt
- * scales it with the glass amount. A light blur, then the lens: a thin band at the rounded edge bends
- * the wallpaper behind, and the light catches the top edge, fading inward over `rimWidth`. Nothing
- * that brightens where text sits: no saturation boost or lift, and the light stays inside the
- * bubble's padding, so text reads exactly as the contrast checks say.
- */
-export interface BubbleLensStyle {
-  blur: number; // dp
-  refraction: number; // dp at the very edge
-  bezel: number; // the bending band's width, dp
-  dispersion: number; // dp
-  specular: number; // 0..1: the shader's own edge line; bubbles pass 0 and draw ui/Rim on their exact outline
-  rimWidth: number; // dp: that line's reach (under the bubble's 10 dp padding)
-}
-
-export const bubbleLens: BubbleLensStyle = { blur: 8, refraction: 3, bezel: 5, dispersion: 0.3, specular: 0.35, rimWidth: 2.5 };
-
-/**
- * The halo under popup text and icons: popups are clear glass with no pane behind the labels, so
- * each glyph carries its own dark, soft shadow (centred, a little low) that separates white text from
- * a bright backdrop. Android draws one shadow per Text, so it's strong and wide rather than stacked.
- */
-export const legibleText = {
-  textShadowColor: colors.textShadow,
-  textShadowOffset: { width: 0, height: 0.5 },
-  textShadowRadius: 6,
-} as const;
-
-/** The colour scheme a surface sits in. The app is dark today; the rim is ready for both. */
-export type Scheme = 'dark' | 'light';
-
-/**
- * The specular rim (Glass `rim`): light catching the glass edge. Three strokes, the usual
- * glassmorphism recipe redrawn as SVG (react-native-svg), so it looks the same with real glass,
- * blur only or the flat fallback:
- * - the rim: a thin gradient stroke along the diagonal, bright at the top-left and bottom-right
- *   corners and fading to nearly nothing at the top-right and bottom-left;
- * - the glow: the same gradient, wider and faint, just inside the rim (an inner highlight);
- * - the shade: a faint dark line inside the bottom edge (an inner shadow), so the pane reads thick.
- */
-export interface RimStyle {
-  lit: string; // the bright corners (top-left; bottom-right at `far`)
-  mid: string; // a quarter of the way along
-  dim: string; // the top-right and bottom-left: nearly transparent
-  far: number; // the bottom-right corner's strength against the top-left, 0..1
-  width: number; // the rim stroke, dp
-  glow: number; // the inner highlight's opacity, 0..1
-  glowWidth: number; // dp
-  shade: string; // the inner shadow along the bottom
-}
-
-export const rims: Record<Scheme, RimStyle> = {
-  dark: {
-    // Arpit (31 Oct, from the 13R): as thin and about as bright as the old status pill's hairline
-    // border (thin glass edge, 0.22 white). It was 1 dp at 0.78 plus a 3 dp inner glow: a thick
-    // frame. Now under 2 px on the 13R, its corners a little brighter than the pill's edge (the
-    // gradient fades to nearly nothing between them), and the inner glow scaled down with it.
-    lit: 'rgba(255, 255, 255, 0.55)',
-    mid: 'rgba(255, 255, 255, 0.16)',
-    dim: 'rgba(255, 255, 255, 0.03)',
-    far: 0.75,
-    width: 0.5,
-    glow: 0.25,
-    glowWidth: 1,
-    shade: 'rgba(0, 0, 0, 0.28)',
-  },
-  // On light glass a white line alone vanishes: brighter corners, and a slightly darker shade
-  // to keep the pane's shape.
-  light: {
-    lit: 'rgba(255, 255, 255, 1)',
-    mid: 'rgba(255, 255, 255, 0.45)',
-    dim: 'rgba(255, 255, 255, 0.06)',
-    far: 0.85,
-    width: 1,
-    glow: 0.5,
-    glowWidth: 1,
-    shade: 'rgba(15, 23, 42, 0.12)',
-  },
-};
-
-/** 'rgba(r, g, b, a)' or '#rrggbb' → [r, g, b, a] in 0..1, the form the native glass view takes. */
+/** 'rgba(r, g, b, a)' or '#rrggbb' → [r, g, b, a] in 0..1, for colour maths. */
 export function rgbaOf(css: string): number[] {
   const hex = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(css);
   if (hex) return [parseInt(hex[1]!, 16) / 255, parseInt(hex[2]!, 16) / 255, parseInt(hex[3]!, 16) / 255, 1];
@@ -244,19 +59,63 @@ export function stopOf(css: string): { color: string; opacity: number } {
   return { color: `#${hex(r!)}${hex(g!)}${hex(b!)}`, opacity: a! };
 }
 
-/** Each level's tint for the native view, parsed once. */
-/** The opaque colour under the frost: the app's background (the backdrop can be transparent between things). */
-export const glassBase: number[] = rgbaOf(colors.bg);
+/** A soft ellipse of the silk curtain (ui/Silk): sizes in widths of the screen. */
+export interface SilkPatch {
+  c: string; // '#rrggbb'
+  x: number; // centre
+  y: number;
+  rx: number;
+  ry: number;
+  rot: number; // degrees
+  a: number; // opacity at the centre
+  m: number; // where the middle stop sits (0..1)
+  k: number; // opacity there, of `a`
+}
 
-export const glassTint: Record<GlassLevel, number[]> = {
-  thin: rgbaOf(glass.thin.tint),
-  regular: rgbaOf(glass.regular.tint),
-  thick: rgbaOf(glass.thick.tint),
-  control: rgbaOf(glass.control.tint),
-  panel: rgbaOf(glass.panel.tint),
+/**
+ * The silk curtain (Arpit's reference, 22 Dec), fitted to it pixel by pixel: a colour ramp across a
+ * fold tilted `angle` degrees (black, salmon, coral, magenta, pink: [distance across, colour]), a
+ * pink wash in the top-left corner, a hot-magenta patch near the top, a fade to the page from `y1`
+ * to `y2` ([offset, opacity]) and a soft shade in the bottom-right corner. In widths of the screen;
+ * the box is SILK_HEIGHT widths tall.
+ */
+export interface SilkSpec {
+  band: { angle: number; x: number; y: number; stops: readonly (readonly [number, string])[] };
+  wash: SilkPatch;
+  hot: SilkPatch;
+  fade: { y1: number; y2: number; stops: readonly (readonly [number, number])[] };
+  corner: SilkPatch;
+}
+
+const SILK: SilkSpec = {
+  band: {
+    angle: 41,
+    x: 0.0258,
+    y: -0.0171,
+    stops: [[-0.04, '#080607'], [0.03, '#482A2C'], [0.072, '#905255'], [0.118, '#B9686E'], [0.166, '#C06574'], [0.219, '#C65F83'], [0.289, '#C33D8C'], [0.36, '#BD3F8A'], [0.46, '#BC4A90'], [0.6, '#BB5491'], [0.7, '#B9548E']],
+  },
+  wash: { c: '#B63783', x: 0.204, y: 0.0045, rx: 0.347, ry: 0.253, rot: 8, a: 1, m: 0.45, k: 0.625 },
+  hot: { c: '#BA0496', x: 0.593, y: 0.0564, rx: 0.314, ry: 0.154, rot: 21.3, a: 1, m: 0.45, k: 0.865 },
+  fade: { y1: 0.37, y2: 0.6, stops: [[0, 0], [0.18, 0.06], [0.38, 0.24], [0.58, 0.55], [0.79, 0.85], [1, 1]] },
+  corner: { c: '#080607', x: 1.05, y: 0.55, rx: 0.38, ry: 0.22, rot: 0, a: 0.45, m: 0.5, k: 0.5 },
 };
 
-export const radius = { s: 8, m: 14, l: 22, pill: 999 } as const;
+
+/**
+ * The chat's colours (Arpit's reference, 22 Dec): a near-black page with a pink-to-violet glow at the
+ * top, Arpit's messages on a coral-pink to violet gradient (white text), EDITH's on dark grey.
+ */
+export const chat = {
+  bg: '#060607',
+  gradient: ['#C2406F', '#A62FB3', '#8A1FCF'] as readonly string[], // left to right: Arpit's bubbles, Send
+  mine: '#A62FB3', // the gradient's middle: Arpit's bubble where a flat colour is needed
+  edith: '#222225',
+  ink: '#FFFFFF', // on the gradient (Send's arrow)
+  folds: ['#E0557F', '#C23BC0', '#8F2BE0', '#5B22B8'] as readonly string[], // coral-pink, magenta, violet, deep purple (the voice orb)
+  silk: SILK, // the silk curtain (ui/Silk), fitted to Arpit's reference
+} as const;
+
+export const radius = { s: 10, m: 16, l: 22, pill: 999 } as const;
 
 export const space = { xs: 4, s: 8, m: 12, l: 16, xl: 24 } as const;
 
@@ -266,7 +125,7 @@ export const type = {
 } as const;
 
 /**
- * Motion (PLAN.md §4.11 "liquid motion"): durations for fades, and springs for anything that moves.
+ * Motion (PLAN.md §4.11): durations for fades, and springs for anything that moves.
  * All run on the UI thread (Reanimated); with "Remove animations" on they jump to the end.
  */
 export const motion = {
@@ -284,16 +143,6 @@ export const motion = {
 
 /** The header the shell lays over the content (screens pad by it; see useChrome()). */
 export const chrome = { headerHeight: 52 } as const;
-
-/**
- * The header title's glow (Arpit's ask): the logo's soft blue as a static text shadow with no
- * offset. Soft enough that the white glyphs stay crisp; it costs nothing per frame.
- */
-export const titleGlow = {
-  textShadowColor: 'rgba(124, 174, 220, 0.75)',
-  textShadowOffset: { width: 0, height: 0 },
-  textShadowRadius: 10,
-} as const;
 
 /**
  * The thinking orb (ui/ThinkingBubble), a Siri-style orb in the app icon's colours
@@ -315,3 +164,11 @@ export const orb = {
   gloss: 'rgba(255, 255, 255, 0.9)', // the glossy highlight
   glow: 'rgba(124, 174, 220, 0.55)', // the outer glow, fading out
 } as const;
+
+/** Two '#rrggbb' colours mixed: t = 0 gives `a`, 1 gives `b` (the voice orb's dots). */
+export function mixHex(a: string, b: string, t: number): string {
+  const [ar, ag, ab] = rgbaOf(a);
+  const [br, bg, bb] = rgbaOf(b);
+  const hex = (x: number, y: number) => Math.round((x + (y - x) * t) * 255).toString(16).padStart(2, '0');
+  return `#${hex(ar!, br!)}${hex(ag!, bg!)}${hex(ab!, bb!)}`;
+}

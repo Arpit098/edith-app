@@ -7,7 +7,6 @@ import { Alert, BackHandler, Text } from 'react-native';
 import { localEvent } from '../../core/events';
 import { loadFeatures } from '../../core/feature';
 import { features } from '../../features';
-import type { FrameMeter } from '../../core/ports';
 import { createStore, useStore } from '../../core/store';
 import { usePageBack } from '../../ui/pageBack';
 import { fakeContext } from '../../testing/fakes';
@@ -33,7 +32,7 @@ function fakeBack() {
   return { press: () => [...listeners].reverse().some((l) => l()), count: () => listeners.length };
 }
 
-async function mount(meter: FrameMeter | null = null) {
+async function mount() {
   jest.spyOn(console, 'error').mockImplementation(() => {}); // react-test-renderer is deprecated in React 19
   const back = fakeBack();
   const ctx = fakeContext();
@@ -44,7 +43,7 @@ async function mount(meter: FrameMeter | null = null) {
   const page = createStore<string | null>(null);
   let r!: ReactTestRenderer;
   await act(async () => {
-    r = create(<SettingsScreen connection={ctx.connection} sections={loaded.settings} meter={meter} open={page} />);
+    r = create(<SettingsScreen connection={ctx.connection} sections={loaded.settings} open={page} />);
   });
   const row = (label: string) => r.root.findAll((n) => typeof n.props.accessibilityLabel === 'string' && n.props.accessibilityLabel.startsWith(label) && typeof n.props.onPress === 'function')[0]!;
   return { ctx, r, loaded, back, row, page };
@@ -68,7 +67,7 @@ describe('SettingsScreen', () => {
     const page = createStore<string | null>('Editor');
     let r!: ReactTestRenderer;
     await act(async () => {
-      r = create(<SettingsScreen connection={ctx.connection} sections={sections} meter={null} open={page} />);
+      r = create(<SettingsScreen connection={ctx.connection} sections={sections} open={page} />);
     });
     expect(r.root.findAll((n) => n.props.accessibilityRole === 'header' && n.props.children === 'Editor')).not.toHaveLength(0);
     expect(r.root.findAll((n) => n.props.rim === true && n.findAll((c) => c.props.children === 'editor').length > 0)).toHaveLength(0); // no card around it
@@ -82,11 +81,11 @@ describe('SettingsScreen', () => {
   it('lists the groups with each row’s title and live summary', async () => {
     const { r, loaded, row } = await mount();
     const shown = texts(r);
-    const order = ['E.D.I.T.H', 'Connection', 'Claude accounts', 'Notifications', 'Push', 'Live Alerts', 'Voice', 'Voice input', 'Wake word', 'App', 'Appearance', 'Chat', 'About', 'Updates', 'Change server'];
+    const order = ['E.D.I.T.H', 'Connection', 'Claude accounts', 'Notifications', 'Push', 'Live Alerts', 'Voice', 'Voice input', 'Wake word', 'App', 'Background', 'Chat', 'About', 'Updates', 'Change server'];
     const at = order.map((t) => shown.indexOf(t));
     expect(at.every((i) => i >= 0)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
-    expect(shown).not.toContain('Developer'); // no frame meter on this phone
+    expect(shown).not.toContain('Developer'); // the glass frame meter is gone
     expect(shown).not.toContain('CONNECTION'); // sentence-case titles, no spaced caps
     // The top card is the server connection: the link in a word (the host is on its page).
     expect(row('E.D.I.T.H').props.accessibilityLabel).toBe('E.D.I.T.H, Connected');
@@ -145,22 +144,6 @@ describe('SettingsScreen', () => {
     loaded.cleanup();
   });
 
-  it('has no leftover Performance heading on the Developer page', async () => {
-    jest.spyOn(console, 'error').mockImplementation(() => {});
-    fakeBack();
-    const ctx = fakeContext();
-    const meter = { start: () => {}, stop: async () => null } as unknown as FrameMeter;
-    let r!: ReactTestRenderer;
-    await act(async () => {
-      r = create(<SettingsScreen connection={ctx.connection} sections={[]} meter={meter} />);
-    });
-    const open = r.root.findAll((n) => typeof n.props.accessibilityLabel === 'string' && n.props.accessibilityLabel.startsWith('Developer') && typeof n.props.onPress === 'function')[0]!;
-    await act(async () => open.props.onPress());
-    expect(texts(r)).toContain('Measure frames');
-    expect(texts(r)).not.toMatch(/performance/i);
-    act(() => r.unmount());
-  });
-
   it('leaves Android back to the shell while another screen is on top', async () => {
     const { ctx, r, loaded, back, row } = await mount();
     const before = back.count();
@@ -174,8 +157,7 @@ describe('SettingsScreen', () => {
   });
 
   it('keeps every setting of the old list reachable, each page with its controls', async () => {
-    const meter = { start: () => {}, stop: async () => null } as unknown as FrameMeter;
-    const { r, loaded, page } = await mount(meter);
+    const { r, loaded, page } = await mount();
     // Every page the old list had, and what must still be on it (pages whose port is absent in tests,
     // Push and Live Alerts, are covered by their own tests).
     const pages: Record<string, string[]> = {
@@ -185,10 +167,9 @@ describe('SettingsScreen', () => {
       'Live Alerts': [],
       'Voice input': [],
       'Wake word': ['Sensitivity', 'Train wake word', '“Hey Edith”'],
-      Appearance: [],
+      Background: ['Simple', 'Gradients', 'Custom…'],
       Chat: ['Work details', 'Summary', 'Steps', 'Full'],
       Updates: ['Check for updates', 'Version'],
-      Developer: ['Measure frames'],
     };
     for (const [title, controls] of Object.entries(pages)) {
       const opener = r.root.findAll((n) => n.props.accessibilityHint === `Opens ${title}` && typeof n.props.onPress === 'function')[0];
@@ -220,7 +201,7 @@ describe('SettingsScreen', () => {
     const page = createStore<string | null>(null);
     let r!: ReactTestRenderer;
     await act(async () => {
-      r = create(<SettingsScreen connection={ctx.connection} sections={sections} meter={null} open={page} />);
+      r = create(<SettingsScreen connection={ctx.connection} sections={sections} open={page} />);
     });
     // A section's badge joins the top card's line (its hook runs in a component of its own).
     const card = r.root.find((n) => n.props.accessibilityRole === 'button' && n.props.accessibilityHint === 'Opens Server connection' && typeof n.props.onPress === 'function');

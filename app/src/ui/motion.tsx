@@ -1,15 +1,15 @@
-// Liquid motion (PLAN.md §4.11): springs on the UI thread (Reanimated worklets: no JS per frame).
-// With Android's "Remove animations" on (GlassSettings.reduceMotion) everything is at its end state.
+// Motion (PLAN.md §4.11): springs on the UI thread (Reanimated worklets: no JS per frame).
+// With Android's "Remove animations" on (MotionSettings.reduceMotion) everything is at its end state.
 
 import { memo, useCallback, useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { AppState, Pressable, type PressableProps, type StyleProp, type View, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
-import { motion, useGlass } from '../core/theme';
+import { motion, useMotionSettings } from '../core/theme';
 
 export function useReduceMotion(): boolean {
-  return useGlass().reduceMotion;
+  return useMotionSettings().reduceMotion;
 }
 
 /** A Pressable that squishes a little while pressed and springs back. */

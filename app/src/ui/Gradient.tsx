@@ -1,5 +1,5 @@
-// A plain linear gradient at an angle (0 = towards the top, clockwise): the swatches for gradient
-// bubbles and the stops strip in Settings → Appearance. Features draw gradients only through ui/.
+// A plain linear gradient at an angle (0 = towards the top, clockwise): the gradient builder's
+// swatches and the stops strip in Settings → Background, and the chat's fade under the composer. Features draw gradients only through ui/.
 
 import { LinearGradient } from 'expo-linear-gradient';
 import { memo, type ReactNode } from 'react';

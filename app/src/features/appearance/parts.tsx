@@ -1,10 +1,10 @@
-// The pieces Appearance's tools share: a sub-heading, a hint, a picture tile, a
+// The pieces Settings → Background shares: a sub-heading, a hint, a picture tile, a
 // colour or gradient swatch (its check mark black or white by contrast), and a row of choices.
 
 import { memo, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { colors, inkOn, radius, space, type, useTheme } from '../../core/theme';
+import { colors, luminance, radius, rgbOf, space, type } from '../../core/theme';
 import { Gradient } from '../../ui/Gradient';
 import { Icon } from '../../ui/Icon';
 
@@ -32,10 +32,14 @@ export const Tile = memo(function Tile({ art, name, on, onPress, label, ring }: 
   );
 });
 
+/** The check mark's colour on a swatch: black where the brightest stop is light, else white. */
+function markOn(fill: readonly string[]): string {
+  return Math.max(...fill.map((c) => luminance(rgbOf(c)))) > 0.35 ? colors.accentText : colors.text;
+}
+
 /** A round swatch: one colour, or a gradient's stops. `icon` replaces the check (e.g. "Theme default"). */
 export const Swatch = memo(function Swatch({ colors: fill, angle = 135, on, onPress, label, icon }: { colors: readonly string[]; angle?: number; on: boolean; onPress: () => void; label: string; icon?: string }) {
-  const { bg } = useTheme(); // what a translucent swatch sits on
-  const mark = inkOn(fill, bg); // black on yellow, white on blue: best over all of a gradient's stops
+  const mark = markOn(fill); // black on yellow, white on blue
   const glyph = icon ?? (on ? 'check' : null);
   return (
     <Pressable onPress={onPress} hitSlop={4} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={label} style={[styles.ring, on && styles.ringOn]}>
@@ -50,12 +54,11 @@ export const Swatch = memo(function Swatch({ colors: fill, angle = 135, on, onPr
   );
 });
 
-/** A small text button ("Custom…", "Edit", "Back to 60%"), in the accent. */
+/** A small text button ("Custom…", "Edit"). */
 export function LinkButton({ label, onPress, a11y, disabled }: { label: string; onPress: () => void; a11y?: string; disabled?: boolean }) {
-  const { accent } = useTheme();
   return (
     <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={a11y ?? label} accessibilityState={{ disabled: !!disabled }} hitSlop={8} style={styles.link}>
-      <Text style={[styles.linkText, { color: disabled ? colors.textFaint : accent }]}>{label}</Text>
+      <Text style={[styles.linkText, { color: disabled ? colors.textFaint : colors.text }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -75,9 +78,8 @@ export function Labelled({ icon, value, children }: { icon: string; value: strin
 
 /** One choice of a few, as a pill ("Linear", "Top"); in a `shared.segments` radiogroup. */
 export function Segment({ label, a11y, on, onPress }: { label: string; a11y?: string; on: boolean; onPress: () => void }) {
-  const { accentSoft } = useTheme();
   return (
-    <Pressable onPress={onPress} style={[styles.segment, on && { backgroundColor: accentSoft, borderColor: colors.text }]} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={a11y ?? label}>
+    <Pressable onPress={onPress} style={[styles.segment, on && styles.segmentPicked]} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={a11y ?? label}>
       <Text style={[styles.segmentText, on && styles.segmentOn]}>{label}</Text>
     </Pressable>
   );
@@ -107,6 +109,7 @@ const styles = StyleSheet.create({
   labelled: { flexDirection: 'row', alignItems: 'center', gap: space.s },
   value: { color: colors.text, fontSize: type.size.small, fontVariant: ['tabular-nums'], minWidth: 44, textAlign: 'right' },
   segment: { paddingHorizontal: space.l, paddingVertical: space.s, borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.hairline },
+  segmentPicked: { backgroundColor: colors.accentSoft, borderColor: colors.text },
   segmentText: { color: colors.textDim, fontSize: type.size.small },
   segmentOn: { color: colors.text, fontWeight: '700' },
   link: { alignSelf: 'flex-start', paddingVertical: space.xs },

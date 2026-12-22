@@ -6,7 +6,6 @@ import { AccessibilityInfo, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { createAndroidInstaller } from './adapters/installer/android';
-import { createAndroidGlass, type AndroidGlass } from './adapters/glass/android';
 import { createExpoMediaPicker } from './adapters/media/expo';
 import { createExpoReceivedFiles } from './adapters/media/expo/received';
 import { createExpoWallpapers } from './adapters/media/expo/wallpapers';
@@ -25,7 +24,7 @@ import { EventBus } from './core/events';
 import { loadFeatures } from './core/feature';
 import { createAppearanceStore, type AppearanceStore } from './core/appearance';
 import { useStore } from './core/store';
-import { AppearanceContext, GlassContext, glassMode, resolveTheme, ThemeContext, type AppearanceControl, type GlassSettings, type Theme } from './core/theme';
+import { AppearanceContext, MotionContext, resolveTheme, ThemeContext, type AppearanceControl, type MotionSettings, type Theme } from './core/theme';
 import { features } from './features';
 import { Shell } from './shell/Shell';
 
@@ -43,39 +42,26 @@ function boot() {
   const api = createApi(transport);
   const connection = new Connection(transport, storage, bus);
   const loaded = loadFeatures(features, { bus, ports: { transport, storage, data, installer, ota, recorder, stt, media: createExpoMediaPicker(), files: createExpoReceivedFiles(data), status: system?.status, notifier: system?.notifier, push: system?.push, haptics: system?.haptics, widgets: createAndroidWidgets() ?? undefined, visibility }, api, connection });
-  return { connection, loaded, visibility, links: createAndroidLaunchLinks(), glass: createAndroidGlass(), appearance: createAppearanceStore(data, createExpoWallpapers()) };
+  return { connection, loaded, visibility, links: createAndroidLaunchLinks(), appearance: createAppearanceStore(data, createExpoWallpapers()) };
 }
 
-/**
- * The active theme from the chosen appearance, applied at once (a change re-renders through the
- * context; themed style sheets are built once per theme). "Reduce transparency", where the system
- * has it (iOS; Android reports false), makes every surface solid.
- */
+/** The active theme from the chosen background, applied at once (a change re-renders through the context). */
 function useTheme(appearance: AppearanceStore): { theme: Theme; control: AppearanceControl } {
   const chosen = useStore(appearance.store, (a) => a);
-  const [reduceTransparency, setReduceTransparency] = useState(false);
-  useEffect(() => {
-    void AccessibilityInfo.isReduceTransparencyEnabled?.().then(setReduceTransparency, () => {});
-    const sub = AccessibilityInfo.addEventListener?.('reduceTransparencyChanged', setReduceTransparency);
-    return () => sub?.remove();
-  }, []);
-  const theme = useMemo(() => resolveTheme(chosen, reduceTransparency), [chosen, reduceTransparency]);
+  const theme = useMemo(() => resolveTheme(chosen), [chosen]);
   const control = useMemo(() => ({ appearance: chosen, set: appearance.set, photos: appearance.photos }), [chosen, appearance]);
   return { theme, control };
 }
 
-/** Real glass only where it's cheap and possible (glassMode), and motion as Android's settings say. */
-function useGlassSettings(native: AndroidGlass | null): GlassSettings {
-  const [saving, setSaving] = useState(() => native?.power.powerSave() ?? false);
-  useEffect(() => native?.power.onPowerSaveChange(setSaving), [native]);
+/** Motion as Android's settings say ("Remove animations"). */
+function useMotionSettings(): MotionSettings {
   const [reduceMotion, setReduceMotion] = useState(false);
   useEffect(() => {
     void AccessibilityInfo.isReduceMotionEnabled().then(setReduceMotion, () => {});
     const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion);
     return () => sub.remove();
   }, []);
-  const mode = glassMode(native ? native.power.sdkInt : null, saving);
-  return useMemo(() => ({ mode, View: native?.View ?? null, reduceMotion }), [mode, native, reduceMotion]);
+  return useMemo(() => ({ reduceMotion }), [reduceMotion]);
 }
 
 export default function App() {
@@ -94,18 +80,18 @@ export default function App() {
       app.appearance.dispose();
     };
   }, [app]);
-  const glass = useGlassSettings(app.glass);
+  const motion = useMotionSettings();
   const { theme, control } = useTheme(app.appearance);
   return (
     <SafeAreaProvider>
       <StatusBar style="light" />
       <AppearanceContext.Provider value={control}>
         <ThemeContext.Provider value={theme}>
-          <GlassContext.Provider value={glass}>
+          <MotionContext.Provider value={motion}>
             <View style={[styles.root, { backgroundColor: theme.bg }]}>
-              <Shell loaded={app.loaded} connection={app.connection} meter={app.glass?.meter ?? null} links={app.links} />
+              <Shell loaded={app.loaded} connection={app.connection} links={app.links} />
             </View>
-          </GlassContext.Provider>
+          </MotionContext.Provider>
         </ThemeContext.Provider>
       </AppearanceContext.Provider>
     </SafeAreaProvider>

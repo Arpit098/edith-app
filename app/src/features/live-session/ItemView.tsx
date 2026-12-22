@@ -1,25 +1,17 @@
 // One transcript row. Memoized: the reducer keeps unchanged items as the same objects, so a new
 // event re-renders only the rows it touched.
 //
-// The two sides' bubbles are glass in the chosen colours (Settings → Appearance): the colour as a
-// translucent tint that follows the glass amount, a thin light edge (bright top-left, dim
-// bottom-right; the lit top edge is the sheen). The newest rows (`liquid`, LiveScreen LIQUID_ROWS)
-// are also liquid glass over the wallpaper (ui/Glass BubbleLens: a light blur and the lens, where
-// the device has them); older ones keep no extra view and no clipping, so scrolling far back
-// through a long chat costs what it always did. The text is white or black per
-// bubble colour (theme BubbleLook.ink), at 4.5:1 or more on every background, quotes included.
-// A gradient bubble adds one view, its fill (ui/BubbleFill), drawn in the bubble's shape inside its
-// edge; a one-colour bubble adds nothing.
+// The two sides' bubbles are flat and opaque (theme BubbleLook): Arpit's a lighter grey on the
+// right, EDITH's a darker one on the left, each with a hairline edge, so their text always reads.
 
 import { memo, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { BubbleFill } from '../../ui/BubbleFill';
-import { BubbleLens, useLiquid } from '../../ui/Glass';
 import { DiffView } from '../../ui/DiffView';
 import { Icon } from '../../ui/Icon';
 import { ReplyButtons } from '../../ui/ReplyButtons';
 import { StatusTick } from '../../ui/StatusTick';
+import { Gradient } from '../../ui/Gradient';
 import { bubbleFace, colors, themedStyles, type, radius, space, useTheme, type Theme } from '../../core/theme';
 import { clockIST, formatBytes } from '../../common/format';
 import type { SentAttachment } from './attachments';
@@ -53,8 +45,6 @@ export interface ItemViewProps {
   onQuote?: (itemId: number, quote: string) => void;
   /** Briefly marked: the message a tapped quote jumped to. */
   highlight?: boolean;
-  /** A newest row: its bubble is liquid glass over the wallpaper (where the device can draw it). */
-  liquid?: boolean;
 }
 
 const REPLY_ACTIONS = [{ name: 'reply', label: 'Reply' }];
@@ -63,12 +53,9 @@ const REPLY_ACTIONS = [{ name: 'reply', label: 'Reply' }];
 // slash) and the bubble, sized for one line, clips the rest. "simple" measures and draws alike.
 const BREAK = 'simple';
 
-export const ItemView = memo(function ItemView({ item, liquid = false, onPress, tick, status, onRetry, onReply, onQuote, highlight }: ItemViewProps) {
+export const ItemView = memo(function ItemView({ item, onPress, tick, status, onRetry, onReply, onQuote, highlight }: ItemViewProps) {
   const theme = useTheme();
   const ts = useBubbleStyles();
-  // A liquid bubble's rim replaces its edge; a ring (failed, a quote's target) keeps the edge, the glass inside it.
-  const myLiquid = useLiquid(theme.my) && liquid;
-  const edithLiquid = useLiquid(theme.edith) && liquid;
   const a11yReply = onReply ? { accessibilityActions: REPLY_ACTIONS, onAccessibilityAction: () => onReply(item) } : {};
   switch (item.kind) {
     case 'user': {
@@ -79,14 +66,13 @@ export const ItemView = memo(function ItemView({ item, liquid = false, onPress, 
       return (
         <View style={styles.userWrap}>
           <Pressable
-            style={[styles.bubble, styles.user, ts.mine, myLiquid && styles.noEdge, failed && ts.failed, highlight && ts.highlight]}
+            style={[styles.bubble, styles.user, ts.mine, failed && ts.failed, highlight && ts.highlight]}
             onPress={retry}
             disabled={!retry}
             accessibilityHint={retry ? 'Send again' : undefined}
             {...a11yReply}
           >
-            {myLiquid ? <BubbleLens look={theme.my} tail="right" inside={failed || !!highlight} /> : null}
-            <BubbleFill look={theme.my} tail="right" cover={myLiquid && !failed && !highlight} />
+            {theme.my.gradient ? <Gradient colors={theme.my.gradient} angle={90} style={StyleSheet.absoluteFill} /> : null}
             {from || item.voice ? <Text style={[styles.meta, ts.mineDim]}>{[from, item.voice ? '🎙 voice' : ''].filter(Boolean).join(' · ')}</Text> : null}
             {item.replyTo ? <QuoteView quote={item.replyTo} side="mine" onPress={onQuote ? () => onQuote(item.id, item.replyTo!.text) : undefined} /> : null}
             {item.attachments.length ? <SentAttachments list={item.attachments} /> : null}
@@ -115,9 +101,7 @@ export const ItemView = memo(function ItemView({ item, liquid = false, onPress, 
     }
     case 'assistant':
       return (
-        <View style={[styles.bubble, styles.assistant, ts.edith, edithLiquid && styles.noEdge, highlight && ts.highlight]} {...a11yReply}>
-          {edithLiquid ? <BubbleLens look={theme.edith} tail="left" inside={!!highlight} /> : null}
-          <BubbleFill look={theme.edith} tail="left" cover={edithLiquid && !highlight} />
+        <View style={[styles.bubble, styles.assistant, ts.edith, highlight && ts.highlight]} {...a11yReply}>
           {item.lane === 'side' ? <Text style={[styles.meta, ts.edithDim]}>⚡ Parallel answer (the main conversation was busy)</Text> : null}
           {item.text ? (
             <Text style={[styles.text, ts.edithText]} selectable textBreakStrategy={BREAK}>
@@ -257,13 +241,12 @@ const styles = StyleSheet.create({
   attachmentChip: { flexDirection: 'row', alignItems: 'center', gap: space.xs, maxWidth: 220, backgroundColor: colors.cardRaised, borderRadius: radius.s, paddingHorizontal: space.s, paddingVertical: space.xs },
   attachmentName: { color: colors.text, fontSize: type.size.small, flexShrink: 1 },
   attachmentSize: { color: colors.textDim, fontSize: type.size.caption },
-  // Every bubble has a 1 dp border: its glass edge (themed), and a failed send or the jump-to mark
+  // Every bubble has a 1 dp border: its hairline edge (themed), and a failed send or the jump-to mark
   // changes only its colour, so the bubble never shifts by a pixel. Nothing inside needs clipping.
   bubble: { borderRadius: radius.l, paddingHorizontal: space.m, paddingVertical: space.s + 2, marginVertical: space.xs, maxWidth: '88%', borderWidth: 1 },
-  // A liquid bubble: its rim (ui/Glass BubbleLens) is the edge; the border keeps its width, unseen.
-  noEdge: { borderTopColor: 'transparent', borderLeftColor: 'transparent', borderRightColor: 'transparent', borderBottomColor: 'transparent' },
   userWrap: { alignSelf: 'flex-end', alignItems: 'flex-end', maxWidth: '88%', marginVertical: space.xs },
-  user: { borderBottomRightRadius: radius.s, maxWidth: '100%', marginVertical: 0 },
+  // Clipped: its gradient follows the rounded corners.
+  user: { borderBottomRightRadius: radius.s, maxWidth: '100%', marginVertical: 0, overflow: 'hidden' },
   quote: { borderLeftWidth: 3, borderRadius: radius.s, paddingHorizontal: space.s, paddingVertical: space.xs, marginBottom: space.xs },
   quoteFrom: { fontSize: type.size.caption, fontWeight: '700' },
   quoteText: { fontSize: type.size.small },
@@ -294,7 +277,7 @@ function ring(c: string) {
   return { borderTopColor: c, borderLeftColor: c, borderRightColor: c, borderBottomColor: c };
 }
 
-/** What the theme decides in a row: the bubbles' glass and ink, the marks, the system card's bar. */
+/** What the theme decides in a row: the bubbles' fill and ink, the marks, the system card's bar. */
 const useBubbleStyles = themedStyles((t: Theme) =>
   StyleSheet.create({
     mine: bubbleFace(t.my),
@@ -305,7 +288,6 @@ const useBubbleStyles = themedStyles((t: Theme) =>
     edithDim: { color: t.edith.inkDim },
     mineQuote: { backgroundColor: t.my.inkSoft, borderLeftColor: t.my.ink },
     edithQuote: { backgroundColor: t.edith.inkSoft, borderLeftColor: t.accent },
-    // The quote's text sits on its pane: faded only as far as still reads at 4.5:1 there.
     mineQuoteText: { color: t.my.quoteDim },
     edithQuoteText: { color: t.edith.quoteDim },
     failed: ring(colors.danger),

@@ -1,13 +1,16 @@
-// The chosen appearance (Settings → Appearance): kept on the phone (the data store) and applied at
-// once, with no restart. Loaded at start; until it's read the app shows the defaults (Midnight, 60%
-// glass), which is a few milliseconds. A drag on the glass slider changes it many times a second:
-// each change shows at once, but it's written once the dragging pauses (SAVE_MS), or at once when
-// the app goes to the background (flush), where Android may kill it before the timer fires.
+// The chosen background (Settings → Background): kept on the phone (the data store) and applied at
+// once, with no restart. Loaded at start; until it's read the app shows the default, which is a few
+// milliseconds. Each change shows at once, but it's written once changes pause (SAVE_MS), or at
+// once when the app goes to the background (flush), where Android may kill it before the timer fires.
 //
 // Wallpaper photos are files (WallpaperFiles): the store keeps up to MAX_PHOTOS and deletes a file
 // as soon as it's replaced or removed. At start, a kept photo whose file is gone is dropped (the
-// background falls back to the theme's own), and, once the saved value has been read, a file
+// background falls back to the default), and, once the saved value has been read, a file
 // nothing refers to is deleted (checkFiles).
+//
+// RESET: a saved value from before the redesign (no `reset` mark, or an older one) is let go once:
+// the background goes back to the default and the custom gradients and photos (their files too)
+// are deleted (Arpit, 21 Dec: "set to default, delete the current background I have set").
 
 import type { KeyValueStore, PickedWallpaper, WallpaperFiles } from './ports';
 import { createStore, type Store } from './store';
@@ -26,10 +29,12 @@ import {
 
 export const APPEARANCE_KEY = 'appearance.v1';
 const SAVE_MS = 400;
+/** Bump to clear everyone's saved background once more (see RESET above). */
+export const APPEARANCE_RESET = 1;
 
 export interface AppearanceStore {
   store: Store<Appearance>;
-  /** Read the saved appearance (a broken or missing one gives the defaults; a lost photo, the theme's own). */
+  /** Read the saved appearance (a broken or missing one gives the defaults; a lost photo, the default). */
   load(): Promise<void>;
   set(change: Partial<Appearance>): void;
   /** Write a pending change now (the app is going to the background, where it may be killed). */
@@ -58,7 +63,7 @@ export function withPhoto(a: Appearance, photo: Photo): { change: Partial<Appear
   };
 }
 
-/** A kept photo removed; if it was the background, the theme's own takes over. */
+/** A kept photo removed; if it was the background, the default takes over. */
 export function withoutPhoto(a: Appearance, uri: string): Partial<Appearance> {
   const shown = isPhotoBackground(a.background) && a.background.uri === uri;
   return { photos: a.photos.filter((p) => p.uri !== uri), ...(shown ? { background: DEFAULT_BACKGROUND } : {}) };
@@ -78,7 +83,7 @@ export function createAppearanceStore(data: KeyValueStore | undefined, wallpaper
 
   const save = () => {
     timer = null;
-    void data?.set(APPEARANCE_KEY, JSON.stringify(store.get())).catch((e: unknown) => console.warn('[edith] appearance not saved', e));
+    void data?.set(APPEARANCE_KEY, JSON.stringify({ ...store.get(), reset: APPEARANCE_RESET })).catch((e: unknown) => console.warn('[edith] appearance not saved', e));
   };
   const later = () => {
     if (timer) clearTimeout(timer);
@@ -154,9 +159,19 @@ export function createAppearanceStore(data: KeyValueStore | undefined, wallpaper
       let stored: Photo[] | null = null; // the saved photos, when the saved value could be read
       if (raw !== null) {
         try {
-          const saved = normalizeAppearance(JSON.parse(raw));
-          stored = saved.photos;
-          if (!changed) store.set(saved);
+          const parsed: unknown = JSON.parse(raw);
+          const reset = (parsed as { reset?: unknown } | null)?.reset;
+          if (typeof reset === 'number' && reset >= APPEARANCE_RESET) {
+            const saved = normalizeAppearance(parsed);
+            stored = saved.photos;
+            if (!changed) store.set(saved);
+          } else {
+            // From before the redesign: the defaults, written now with the mark; with no photos
+            // kept, checkFiles deletes the old wallpaper files.
+            stored = [];
+            if (!changed) store.set(DEFAULT_APPEARANCE);
+            later();
+          }
         } catch {
           // garbled: keep the defaults; the next change overwrites it
         }

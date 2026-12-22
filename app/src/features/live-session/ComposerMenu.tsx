@@ -1,4 +1,4 @@
-// The composer's menu (Arpit's reference): a frosted glass panel above the round menu button, with
+// The composer's menu: a flat panel above the round attach button, with
 // rows of an outline icon and a label: Camera, Gallery, Audio file, Document, Record and Commands (a second
 // page listing the server's /commands). It grows out of the button on a spring and shrinks back
 // into it, closes on a tap outside or Android's back (back on the commands page goes to the first
@@ -9,8 +9,8 @@ import { AccessibilityInfo, ActivityIndicator, BackHandler, Pressable, ScrollVie
 
 import type { Command } from '../../core/api';
 import { useStore, type Store } from '../../core/store';
-import { colors, legibleText, radius, space, type, useTheme } from '../../core/theme';
-import { Glass } from '../../ui/Glass';
+import { colors, radius, space, type, useTheme } from '../../core/theme';
+import { Surface } from '../../ui/Surface';
 import { Icon } from '../../ui/Icon';
 import { GrowSheet, Squish } from '../../ui/motion';
 import type { AttachmentsModel, AttachSource, DraftsState } from './attachments';
@@ -26,7 +26,6 @@ export interface ComposerMenuProps {
   /** Whether it's open (the composer's menu button and this share it). */
   open: Store<boolean>;
   bottom: number; // just above the composer
-  backdrop: number | null;
   attach: AttachmentsModel;
   voice: VoiceModel;
   loadCommands: () => Promise<Command[]>;
@@ -38,7 +37,7 @@ const selectPicking = (s: DraftsState) => s.picking;
 const selectCanTalk = (s: VoiceState) => s.available;
 const selectIdle = (s: VoiceState) => s.phase === 'idle';
 
-export function ComposerMenu({ open: openStore, bottom, backdrop, attach, voice, loadCommands, onCommand }: ComposerMenuProps) {
+export function ComposerMenu({ open: openStore, bottom, attach, voice, loadCommands, onCommand }: ComposerMenuProps) {
   const open = useStore(openStore, selectOpen);
   const [page, setPage] = useState<Page>('main');
   const close = useCallback(() => openStore.set(false), [openStore]);
@@ -65,7 +64,7 @@ export function ComposerMenu({ open: openStore, bottom, backdrop, attach, voice,
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
       {open ? <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel={CLOSE_LABEL} importantForAccessibility="no" testID="composer-menu-outside" /> : null}
       <GrowSheet open={open} origin="left bottom" style={[styles.slot, { bottom }]}>
-        <Glass level="panel" backdrop={backdrop} radius={radius.l + space.s} rim style={styles.panel}>
+        <Surface level="surface" radius={radius.l + space.s} style={styles.panel}>
           {page === 'main' ? (
             <MainPage attach={attach} voice={voice} onClose={close} onCommands={() => setPage('commands')} />
           ) : (
@@ -78,7 +77,7 @@ export function ComposerMenu({ open: openStore, bottom, backdrop, attach, voice,
               }}
             />
           )}
-        </Glass>
+        </Surface>
       </GrowSheet>
     </View>
   );
@@ -216,9 +215,9 @@ function Row({
       accessibilityHint={hint}
       accessibilityState={{ disabled: !!disabled }}
     >
-      <Icon name={icon} size={24} color={colors.text} halo />
+      <Icon name={icon} size={24} color={colors.text} />
       <Text style={[styles.label, header && styles.headerLabel]}>{label}</Text>
-      {more ? <Icon name="chevron-right" size={20} color={colors.textSecondary} halo /> : null}
+      {more ? <Icon name="chevron-right" size={20} color={colors.textSecondary} /> : null}
     </Squish>
   );
 }
@@ -232,14 +231,12 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: space.l, minHeight: ROW, paddingHorizontal: space.m, borderRadius: radius.m },
   header: { minHeight: ROW - space.s },
   disabled: { opacity: 0.45 },
-  // Text and icons at full opacity, a little heavier, each with the dark halo (legibleText): the
-  // popup is clear glass with no pane behind them (core/theme/__tests__/contrast.test.ts).
-  label: { color: colors.text, fontSize: type.size.title, fontWeight: '600', flex: 1, ...legibleText },
+  label: { color: colors.text, fontSize: type.size.title, fontWeight: '600', flex: 1 },
   headerLabel: { fontWeight: '700' },
   commands: { maxHeight: 6 * ROW },
   command: { minHeight: ROW, justifyContent: 'center', paddingHorizontal: space.m, borderRadius: radius.m },
-  commandName: { color: colors.text, fontSize: type.size.body, fontWeight: '700', fontFamily: type.mono, ...legibleText },
-  commandText: { color: colors.textSecondary, fontSize: type.size.small, fontWeight: '500', ...legibleText },
-  note: { color: colors.textSecondary, fontSize: type.size.small, fontWeight: '500', paddingHorizontal: space.m, paddingVertical: space.s, ...legibleText },
+  commandName: { color: colors.text, fontSize: type.size.body, fontWeight: '700', fontFamily: type.mono },
+  commandText: { color: colors.textSecondary, fontSize: type.size.small, fontWeight: '500' },
+  note: { color: colors.textSecondary, fontSize: type.size.small, fontWeight: '500', paddingHorizontal: space.m, paddingVertical: space.s },
   center: { paddingVertical: space.l },
 });

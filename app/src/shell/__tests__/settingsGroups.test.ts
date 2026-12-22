@@ -60,20 +60,19 @@ describe('the real Settings', () => {
     const ctx = fakeContext();
     const loaded = loadFeatures(features, ctx);
     expect(loaded.failed).toEqual({});
-    const meter = { start: () => {}, stop: async () => ({}) } as unknown as Parameters<typeof shellSections>[1];
-    const all = [...shellSections(ctx.connection, meter), ...loaded.settings];
+    const all = [...shellSections(ctx.connection), ...loaded.settings];
     expect(layout(all)).toEqual([
       ['Connection', ['Server connection', 'Claude accounts']],
       ['Notifications', ['Push', 'Live Alerts']],
       ['Voice', ['Voice input', 'Wake word']],
-      ['App', ['Appearance', 'Chat', 'Widgets']],
-      ['About', ['Updates', 'Developer']],
+      ['App', ['Background', 'Chat', 'Widgets']],
+      ['About', ['Updates']],
     ]);
     for (const s of all) {
       expect(isIcon(s.icon ?? DEFAULT_ICON)).toBe(true);
       expect(typeof s.summary).toBe('function');
     }
-    expect(layout(shellSections(ctx.connection, null))).toEqual([['Connection', ['Server connection']]]); // no meter: no Developer page
+    expect(layout(shellSections(ctx.connection))).toEqual([['Connection', ['Server connection']]]);
     loaded.cleanup();
   });
 });

@@ -1,7 +1,7 @@
-# Phase 2b screens for Arpit's approval (PLAN.md §4.11), on an Android 16 emulator (x86 runner, free
+# Design screens for Arpit's approval (PLAN.md §4.11), on an Android 16 emulator (x86 runner, free
 # and open source tools only): a release-mode x86_64 APK (Expo's debug key, OTA off: never shipped)
 # connected to a demo App API (app/scripts/emulator/demo-api.py). It saves screenshots of the main
-# screens (glass, and flat in battery saver), frame times for glass on and off, and a short screen
+# screens (Home, the chat, Conversations, Settings, Background), frame times and a short screen
 # recording as the `phase-2b-screens` artifact.
 #
 # About half an hour of runner time, so it runs only by hand (Actions → screens → Run workflow, or
@@ -113,7 +113,7 @@ jobs:
         if: always()
         run: |
           {
-            echo "### Phase 2b screens"
+            echo "### Design screens"
             ls out/screens 2>/dev/null | sed 's/^/- /' || echo "(none)"
             echo
             cat out/screens/frames.md 2>/dev/null || true

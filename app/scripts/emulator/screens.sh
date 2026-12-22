@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
-# CI screens job (.github/workflows/screens.yml), for Arpit's approval of Phase 2b (PLAN.md §4.11):
+# CI screens job (.github/workflows/screens.yml), for Arpit's approval of the design (PLAN.md §4.11):
 # a release-mode APK on an Android 16 emulator, connected to the demo App API (demo-api.py), and:
-#   - screenshots of the main screens with real glass, and one with battery saver on (flat glass);
-#   - frame times (dumpsys gfxinfo) for the same scripted scrolling and tab switching, glass on and
-#     off. An emulator renders with SwiftShader (the CPU), so these numbers are only comparable with
-#     each other: phone numbers come from Settings → Performance on the 13R;
-#   - a short screen recording: tab switches (the droplet), scrolling under the glass, the composer menu.
+#   - screenshots of the main screens: Home, the chat, Conversations, Tools, Settings, Background;
+#   - frame times (dumpsys gfxinfo) for scripted scrolling and screen switching. An emulator renders
+#     with SwiftShader (the CPU), so these numbers only compare runs with each other;
+#   - a short screen recording: Home, switching screens, scrolling the chat, the composer menu.
 #
 # Usage: screens.sh <apk> <out dir>
 #
@@ -121,16 +120,6 @@ scroll_to() {
   wait_until "\"$1\" on screen" on_screen "$1"
 }
 
-battery_saver() { # on|off: the glass goes flat while it's on (edith-glass's PowerManager broadcast)
-  if [ "$1" = on ]; then
-    adb shell dumpsys battery unplug
-    adb shell settings put global low_power 1
-  else
-    adb shell settings put global low_power 0
-    adb shell dumpsys battery reset
-  fi
-}
-
 # Frame times for one scripted run: scroll the transcript up and down, then go round the tabs.
 measure() {
   local label=$1
@@ -141,7 +130,7 @@ measure() {
     scroll_up 300
     scroll_down 300
   done
-  for t in Sessions Tools Settings Live; do go_to "$t" || return 1; done
+  for t in Conversations Tools Settings Home Live; do go_to "$t" || return 1; done
   adb shell dumpsys gfxinfo "$PKG" >"$OUT/gfxinfo-$label.txt"
   {
     echo "#### $label"
@@ -179,11 +168,15 @@ tap "Token"
 adb shell input text "ci-token"
 keyboard_shown && adb shell input keyevent KEYCODE_BACK
 tap Connect
-wait_until "the live session" on_screen "Now run the server tests and tell me if anything fails"
+wait_until "Home" on_screen "How can I help you today?"
 keyboard_shown && adb shell input keyevent KEYCODE_BACK
 
 screenshots() {
-shot 01-live
+shot 01-home
+tap "Ask EDITH anything" || return 1
+wait_until "the live session" on_screen "Now run the server tests and tell me if anything fails" || return 1
+keyboard_shown && adb shell input keyevent KEYCODE_BACK
+shot 02-live
 # The status card open over the long chat (Arpit's second screenshot): tap the header's status
 # chip, shoot, close (the chip's spot is under the card's tap-outside layer, which closes it).
 tap "Connected. EDITH: Idle. Show details" || return 1
@@ -191,22 +184,26 @@ wait_until "the status card" on_screen "edith-notify" || return 1
 shot 01b-status-card-open
 tap "Connected. EDITH: Idle. Hide details" || return 1
 scroll_up
-shot 02-live-scrolled-under-the-glass
+shot 02a-live-scrolled
 scroll_down
 # Arpit's first screenshot: back at the end, then a short drag so the long reply sits under the composer.
 adb shell input swipe $((W / 2)) $((H * 45 / 100)) $((W / 2)) $((H * 62 / 100)) 400
 shot 02b-composer-over-the-long-reply
 scroll_down
-go_to Sessions || return 1
-wait_until "sessions" on_screen "Morning briefing" || return 1
-shot 03-sessions
+go_to Conversations || return 1
+wait_until "conversations" on_screen "Morning briefing" || return 1
+shot 03-conversations
 go_to Tools || return 1
 shot 04-tools
 go_to Settings || return 1
-scroll_to "Measure frames" || return 1
 shot 05-settings
+scroll_to "Background" || return 1
+tap "Background" || return 1
+wait_until "the Background page" on_screen "Gradients" || return 1
+shot 05b-background
+adb shell input keyevent KEYCODE_BACK
 go_to Live || return 1
-# The composer (Arpit's reference): three glass pieces with the rim, then typing (the keyboard up).
+# The composer (Arpit's reference): the attach button and one pill, then typing (the keyboard up).
 shot 06-composer
 tap Message || return 1
 wait_until "the keyboard" keyboard_shown || return 1
@@ -228,20 +225,11 @@ tap Menu || return 1
 wait_until "the menu" on_screen "Close the menu" || return 1
 shot 06d-navigation-menu-open
 tap "Close the menu" || return 1
-battery_saver on
-go_to Settings || return 1
-scroll_to "Glass: flat" || return 1
-go_to Live || return 1
-shot 07-live-battery-saver-flat
-battery_saver off
 }
 
 frames() {
-echo "### Frame times on the emulator (SwiftShader: compare the two runs, not with a phone)" >"$OUT/frames.md"
-measure glass || return 1
-battery_saver on
-measure flat-battery-saver || return 1
-battery_saver off
+echo "### Frame times on the emulator (SwiftShader: compare runs, not with a phone)" >"$OUT/frames.md"
+measure graphite || return 1
 cat "$OUT/frames.md"
 }
 
@@ -251,7 +239,7 @@ wait_until "the live tab" on_screen "Now run the server tests and tell me if any
 adb shell screenrecord --time-limit 90 --bit-rate 8000000 /sdcard/clip.mp4 &
 rec=$!
 sleep 1.5
-for t in Sessions Tools Settings Live; do
+for t in Home Conversations Tools Settings Live; do
   go_to "$t" || return 1
   sleep 1.4
 done
@@ -267,14 +255,14 @@ tap "Composer menu" || return 1
 sleep 1.5
 tap "Close the composer menu" || return 1
 sleep 1
-go_to Sessions || return 1
+go_to Conversations || return 1
 sleep 1.2
 go_to Live || return 1
 # Last, the task starts (the demo API's /demo/work): the working blob and the spinner. From here
 # the UI never goes idle, so nothing reads the screen with uiautomator after this.
 curl -s -X POST localhost:8787/demo/work >/dev/null
 wait $rec || true
-adb pull /sdcard/clip.mp4 "$OUT/phase-2b-clip.mp4"
+adb pull /sdcard/clip.mp4 "$OUT/graphite-clip.mp4"
 shot 08-live-working # the task running: blob, spinner, the header chip's bubble and timer
 }
 # Each part runs even if one before it failed (a failure is recorded, its screen saved), so the
@@ -286,7 +274,6 @@ for part in screenshots frames recording; do
     FAILED+=("$part")
     adb exec-out screencap -p >"$OUT/failed-$part.png" || true
     save_logs "$part"
-    battery_saver off || true
   fi
   echo "::endgroup::"
 done

@@ -77,9 +77,9 @@ describe('sessions model', () => {
   it('starts new conversations, or says why not', async () => {
     const { ctx, m } = setup();
     ctx.transport.on('POST /v1/sessions/new', { result: 'busy' });
-    expect(await m.newSession()).toMatch(/middle of a task/);
+    expect(await m.newSession()).toEqual({ ok: false, message: expect.stringMatching(/middle of a task/) });
     ctx.transport.on('POST /v1/sessions/new', { result: 'ok' });
-    expect(await m.newSession()).toBe('🆕 Fresh conversation started');
+    expect(await m.newSession()).toEqual({ ok: true, message: '🆕 Fresh conversation started' });
   });
 
   it('renames in place', async () => {

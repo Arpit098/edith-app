@@ -1,9 +1,9 @@
 // Settings, in the shape of Arpit's reference (1 Nov): a card at the top for EDITH and the link (it
-// opens the server connection), then sections with sentence-case titles, each a glass card of compact
+// opens the server connection), then sections with sentence-case titles, each a card of compact
 // rows (icon, label, dim state, chevron), switches right in the row for settings that are just on or
 // off, and the one bottom action (Change server) as a full-width pill. A row opens its section on its
 // own page, with a back header; Android back closes it. The pages are built from ui/SettingsRows too.
-// The shell adds two sections of its own: the server connection and the Developer page (frame meter).
+// The shell adds a section of its own: the server connection.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -12,12 +12,11 @@ import { LINK_TONE, type Connection, type ConnectionState } from '../core/connec
 import type { SettingsSection } from '../core/feature';
 import { str } from '../core/guards';
 import { PageBackContext, type PageBack } from '../core/pageBack';
-import type { FrameMeter, FrameReport } from '../core/ports';
 import { createStore, shallowEqual, useStore, type Store } from '../core/store';
-import { colors, space, type, useChrome, useGlass } from '../core/theme';
+import { colors, space, type, useChrome } from '../core/theme';
 import { Icon } from '../ui/Icon';
 import { SlideIn } from '../ui/motion';
-import { Helper, PillButton, Row, Section, SettingsPageBody, SummaryCard, SwitchRow } from '../ui/SettingsRows';
+import { PillButton, Row, Section, SettingsPageBody, SummaryCard, SwitchRow } from '../ui/SettingsRows';
 import { ThinkingBubble } from '../ui/ThinkingBubble';
 import { describeLink } from './ConnectionPill';
 import { DEFAULT_ICON, groupSections } from './settingsGroups';
@@ -54,19 +53,12 @@ export function cardLine(link: ConnectionState['link'], badges: readonly (string
   return [linkSummary({ link, baseUrl: null }), ...badges].filter(Boolean).join(' · ');
 }
 
-const GLASS_MODE = { shader: 'refraction (Android 13+)', blur: 'blur (Android 12)', flat: 'flat' } as const;
-const GLASS_SHORT = { shader: 'refraction', blur: 'blur', flat: 'flat' } as const;
-
-function useFramesSummary(): string {
-  return `Glass: ${GLASS_SHORT[useGlass().mode]}`;
-}
-
 export const SERVER_CONNECTION = 'Server connection';
 
 /** The shell's own sections, in the same shape as the features'. */
-export function shellSections(connection: Connection, meter: FrameMeter | null): SettingsSection[] {
+export function shellSections(connection: Connection): SettingsSection[] {
   const useLinkSummary = () => useStore(connection.store, linkSummary);
-  const own: SettingsSection[] = [
+  return [
     {
       title: SERVER_CONNECTION,
       group: 'connection',
@@ -76,10 +68,6 @@ export function shellSections(connection: Connection, meter: FrameMeter | null):
       summary: useLinkSummary,
     },
   ];
-  if (meter) {
-    own.push({ title: 'Developer', group: 'about', icon: 'speedometer', order: 90, component: () => <FrameSection meter={meter} />, summary: useFramesSummary });
-  }
-  return own;
 }
 
 /** Disconnect and delete the saved token, after asking. */
@@ -103,8 +91,8 @@ export type SettingsPageStore = Store<string | null>;
 
 const selectPage = (p: string | null) => p;
 
-export function SettingsScreen({ connection, sections, meter, open: openStore }: { connection: Connection; sections: SettingsSection[]; meter: FrameMeter | null; open?: SettingsPageStore }) {
-  const all = useMemo(() => [...shellSections(connection, meter), ...sections], [connection, meter, sections]);
+export function SettingsScreen({ connection, sections, open: openStore }: { connection: Connection; sections: SettingsSection[]; open?: SettingsPageStore }) {
+  const all = useMemo(() => [...shellSections(connection), ...sections], [connection, sections]);
   const [ownStore] = useState(() => openStore ?? createStore<string | null>(null));
   const open = useStore(ownStore, selectPage);
   const setOpen = ownStore.set;
@@ -254,46 +242,6 @@ function ConnectionSection({ connection }: { connection: Connection }) {
         {state.link !== 'open' ? <Row icon="refresh" label="Reconnect now" tone="accent" onPress={() => connection.retry()} chevron={false} /> : null}
       </Section>
       <PillButton label="Change server" icon="logout" variant="danger" onPress={() => confirmChangeServer(connection)} />
-    </SettingsPageBody>
-  );
-}
-
-export function describeFrames(r: FrameReport): string {
-  return [
-    `${r.frames} frames in ${r.seconds.toFixed(0)} s at ${r.refreshHz.toFixed(0)} Hz`,
-    `p50 ${r.p50Ms.toFixed(1)} ms · p95 ${r.p95Ms.toFixed(1)} ms · p99 ${r.p99Ms.toFixed(1)} ms`,
-    `janky ${r.jankyFrames} (${r.jankyPercent.toFixed(1)} %)`,
-  ].join('\n');
-}
-
-/** Frame times while Arpit uses the app (scroll, switch tabs): how much the glass costs on this phone. */
-function FrameSection({ meter }: { meter: FrameMeter }) {
-  const { mode } = useGlass();
-  const [running, setRunning] = useState(false);
-  const [report, setReport] = useState<FrameReport | null>(null);
-  const toggle = () => {
-    if (!running) {
-      meter.start();
-      setReport(null);
-      setRunning(true);
-      return;
-    }
-    setRunning(false);
-    void meter.stop().then(setReport, () => setReport(null));
-  };
-  return (
-    <SettingsPageBody>
-      <SummaryCard icon="speedometer" title="Frame meter" subtitle={running ? 'Measuring…' : `Glass: ${GLASS_MODE[mode]}`} tone={running ? 'warn' : undefined} />
-      {report ? (
-        <Section title="Last measurement">
-          <Row icon="filmstrip" label="Frames" value={`${report.frames} in ${report.seconds.toFixed(0)} s · ${report.refreshHz.toFixed(0)} Hz`} />
-          <Row icon="timer-outline" label="Frame time" value={`p50 ${report.p50Ms.toFixed(1)} · p95 ${report.p95Ms.toFixed(1)} · p99 ${report.p99Ms.toFixed(1)} ms`} />
-          <Row icon="alert-outline" label="Janky" value={`${report.jankyFrames} (${report.jankyPercent.toFixed(1)} %)`} />
-        </Section>
-      ) : (
-        <Helper>{running ? 'Measuring: scroll and switch tabs, then come back and stop.' : 'Measure frame times while you use the app.'}</Helper>
-      )}
-      <PillButton label={running ? 'Stop measuring' : 'Measure frames'} icon={running ? 'stop' : 'speedometer'} variant="primary" onPress={toggle} />
     </SettingsPageBody>
   );
 }

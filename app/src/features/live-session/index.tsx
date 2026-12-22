@@ -39,6 +39,8 @@ const status = createStore(false);
 
 // A link asked for the message box (edith://live/type): the composer focuses it once drawn.
 const focus = createStore(false);
+// Words a tool starts the message with (Home's Reminders, Research…): the composer puts them in the box.
+const prefill = createStore<string | null>(null);
 // A light tick as a swipe catches a message to reply to (ports.haptics; none in tests and on web).
 let haptic: (() => void) | undefined;
 
@@ -46,7 +48,7 @@ let haptic: (() => void) | undefined;
 let workDetail: WorkDetailSetting | null = null;
 
 function Screen() {
-  return model && voice && attach ? <LiveScreen model={model} voice={voice} attach={attach} received={received} menu={menu} reply={reply} focus={focus} haptic={haptic} workDetail={workDetail?.store} /> : null;
+  return model && voice && attach ? <LiveScreen model={model} voice={voice} attach={attach} received={received} menu={menu} reply={reply} focus={focus} prefill={prefill} haptic={haptic} workDetail={workDetail?.store} /> : null;
 }
 
 function Settings() {
@@ -66,17 +68,17 @@ function useChatSummary() {
   return chatSummary(WORK_DETAILS.find((d) => d.id === id)?.name);
 }
 
-function Chip({ backdrop }: PanelProps) {
-  return model && connection ? <StatusChip model={model} connection={connection} open={status} backdrop={backdrop} /> : null;
+function Chip() {
+  return model && connection ? <StatusChip model={model} connection={connection} open={status} /> : null;
 }
 
-function Popup({ top, backdrop }: PanelProps) {
-  return model && connection ? <StatusPopup model={model} connection={connection} open={status} top={top} backdrop={backdrop} onSettings={openSettings} /> : null;
+function Popup({ top }: PanelProps) {
+  return model && connection ? <StatusPopup model={model} connection={connection} open={status} top={top} onSettings={openSettings} /> : null;
 }
 
 const liveSession: FeatureModule = {
   id: 'live-session',
-  screens: [{ name: 'live', title: 'Live', component: Screen, tab: true, icon: 'message-text-outline' }],
+  screens: [{ name: 'live', title: 'Live', clearHeader: true, component: Screen, tab: true, icon: 'message-text-outline' }],
   settings: [
     { title: 'Voice input', component: Settings, group: 'voice', icon: 'microphone-outline', order: 10, summary: useVoiceSummary },
     { title: 'Chat', component: Chat, group: 'app', icon: 'message-cog-outline', order: 8, summary: useChatSummary },
@@ -103,8 +105,8 @@ const liveSession: FeatureModule = {
       'live-session',
     );
     const offSession = bus.on('session.changed', () => reply.set(null), 'live-session');
-    const launch = createLaunch({ voice: v, menu, focus });
-    const offLink = bus.on('app.link', (e) => str(e.data.screen) === 'live' && launch(str(e.data.action), e.data.trusted === true), 'live-session');
+    const launch = createLaunch({ voice: v, menu, focus, prefill });
+    const offLink = bus.on('app.link', (e) => str(e.data.screen) === 'live' && launch(str(e.data.action), e.data.trusted === true, typeof e.data.text === 'string' ? e.data.text : undefined), 'live-session');
     const haptics = ports.haptics;
     const tick = haptics ? () => haptics.tick() : undefined;
     haptic = tick;
@@ -123,6 +125,7 @@ const liveSession: FeatureModule = {
       offLink();
       menu.set(false);
       focus.set(false);
+      prefill.set(null);
       if (haptic === tick) haptic = undefined;
       reply.set(null);
       status.set(false);

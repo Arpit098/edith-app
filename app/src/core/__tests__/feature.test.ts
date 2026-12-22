@@ -6,6 +6,21 @@ const Noop = () => null;
 describe('loadFeatures', () => {
   beforeEach(() => jest.spyOn(console, 'warn').mockImplementation(() => {}));
 
+  it('tools: a screen or a prompt (one of the two); several from one feature, in order', () => {
+    const ctx = fakeContext();
+    const loaded = loadFeatures(
+      [
+        { id: 'quick', tools: [{ title: 'Reminders', icon: 'alarm', prompt: 'Remind me to ' }, { title: 'Research', icon: 'magnify', prompt: 'Research: ' }] },
+        { id: 'neither', tools: [{ title: 'N', icon: 'x' }] },
+        { id: 'both', screens: [{ name: 'b', title: 'B', component: () => null }], tool: { title: 'B', icon: 'x', screen: 'b', prompt: 'hi' } },
+      ],
+      ctx,
+    );
+    expect(loaded.tools.map((t) => t.title)).toEqual(['Reminders', 'Research']);
+    expect(Object.keys(loaded.failed).sort()).toEqual(['both', 'neither']);
+    loaded.cleanup();
+  });
+
   it('collects screens, tools and panels and isolates failures', () => {
     const cleaned: string[] = [];
     const features: FeatureModule[] = [

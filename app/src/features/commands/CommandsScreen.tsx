@@ -10,7 +10,7 @@ import type { Command } from '../../core/api';
 import { useStore } from '../../core/store';
 import { colors, radius, space, themedStyles, type, useChrome } from '../../core/theme';
 import { Button } from '../../ui/Button';
-import { Glass } from '../../ui/Glass';
+import { Surface } from '../../ui/Surface';
 import { Icon } from '../../ui/Icon';
 import { ReplyButtons } from '../../ui/ReplyButtons';
 import { CardBlock, Helper, Row, Section, SettingsPageBody } from '../../ui/SettingsRows';
@@ -176,7 +176,7 @@ function ArgsBlock({ command: c, args, setArgs, run, busy }: { command: Command;
 
 function SearchField({ value, onChange }: { value: string; onChange: (s: string) => void }) {
   return (
-    <Glass level="regular" rim radius={radius.pill} style={styles.search}>
+    <Surface level="card" radius={radius.pill} style={styles.search}>
       <Icon name="magnify" size={20} color={colors.textDim} />
       <TextInput
         style={styles.searchInput}
@@ -194,7 +194,7 @@ function SearchField({ value, onChange }: { value: string; onChange: (s: string)
           <Icon name="close-circle" size={18} color={colors.textDim} />
         </Pressable>
       ) : null}
-    </Glass>
+    </Surface>
   );
 }
 

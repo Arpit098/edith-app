@@ -1,4 +1,4 @@
-// What Appearance shows but hasn't applied: a slider being dragged (glass, blur, dim, intensity) or a
+// What Settings → Background shows but hasn't applied: a slider being dragged (blur, dim, intensity) or a
 // gradient being built. Only the preview and the open tool read it, so a drag repaints those, never
 // the page around them or the app behind; the store (and the app) changes once, on release or Save.
 // A drag reports every touch move, most of them the same rounded value: those are dropped here, so
@@ -35,12 +35,8 @@ const selectDraft = (d: Draft) => d;
 
 /** The theme the preview draws: the app's, or the app's with the draft over it. */
 export function usePreviewTheme(draft: DraftStore): Theme {
-  const live = useTheme(); // knows "reduce transparency"
+  const live = useTheme();
   const { appearance } = useAppearance();
   const d = useStore(draft.store, selectDraft);
-  return useMemo(() => {
-    if (d === null) return live;
-    const reduced = live.glass === 0 && appearance.glass > 0;
-    return resolveTheme({ ...appearance, ...d }, reduced);
-  }, [d, live, appearance]);
+  return useMemo(() => (d === null ? live : resolveTheme({ ...appearance, ...d })), [d, live, appearance]);
 }
