@@ -16,6 +16,8 @@ export interface FeatureContext {
 
 export interface Screen {
   name: string; // unique route name, e.g. "sessions"
+  /** The header goes clear over it (no bar): the screen draws its own top (Home and the chat's silk). */
+  clearHeader?: boolean;
   title: string;
   component: ComponentType;
   tab?: boolean; // a main screen: listed in the navigation menu (keep it to a handful)

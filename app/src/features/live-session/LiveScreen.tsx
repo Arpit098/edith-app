@@ -5,7 +5,7 @@ import type { Command } from '../../core/api';
 import { createStore, useStore, type Store } from '../../core/store';
 import { chat, colors, radius, space, type, useChrome, useTheme, withAlpha } from '../../core/theme';
 import { Empty } from '../../ui/Empty';
-import { Curtain } from '../../ui/Curtain';
+import { Silk } from '../../ui/Silk';
 import { Gradient } from '../../ui/Gradient';
 import { Surface } from '../../ui/Surface';
 import { Icon } from '../../ui/Icon';
@@ -60,7 +60,6 @@ const FLASH_MS = 1600; // how long the message a quote jumped to stays marked
 const NO_FOCUS = createStore(false);
 const NO_PREFILL = createStore<string | null>(null);
 
-const GLOW_HEIGHT = 300;
 const CHAT_FADE = [withAlpha(chat.bg, 0), withAlpha(chat.bg, 0.85)] as const;
 
 export function LiveScreen({ model, voice, attach, received = null, menu, reply, workDetail, focus = NO_FOCUS, prefill = NO_PREFILL, haptic }: LiveScreenProps) {
@@ -170,7 +169,7 @@ export function LiveScreen({ model, voice, attach, received = null, menu, reply,
   const onComposerLayout = useCallback((e: LayoutChangeEvent) => setComposerHeight(Math.round(e.nativeEvent.layout.height)), []);
   const below = chromeInsets.bottom + composerHeight;
   // The newest row clears the composer with room to spare; rows scrolled down under it fade out behind it.
-  const listInsets = useMemo(() => ({ paddingBottom: chromeInsets.top + space.s, paddingTop: below + space.l }), [chromeInsets.top, below]);
+  const listInsets = useMemo(() => ({ paddingBottom: space.s, paddingTop: below + space.l }), [below]);
   // The chat's own page (Arpit's reference, 22 Dec): near-black with a pink-to-violet glow at the top,
   // whatever the background chosen for the rest of the app.
   const fade = CHAT_FADE;
@@ -190,11 +189,11 @@ export function LiveScreen({ model, voice, attach, received = null, menu, reply,
     <ReceivedContext.Provider value={received}>
     <View style={styles.screen}>
       <View style={styles.page} pointerEvents="none" testID="chat-page">
-        {/* A soft wash, and over it the curtain's folds flowing (ui/Curtain). */}
-        <Gradient colors={chat.glow} angle={180} style={[styles.glow, { top: chromeInsets.top, height: GLOW_HEIGHT }]} />
-        <Curtain style={{ top: chromeInsets.top, height: GLOW_HEIGHT * 1.4 }} />
+        {/* The silk curtain, from the very top (behind the clear header). */}
+        <Silk />
       </View>
-      <Transcript menu={menu}>
+      {/* Under the clear header (the silk shows through it): messages are cut off at its bottom edge. */}
+      <Transcript menu={menu} top={chromeInsets.top}>
         {items.length ? (
           <WorkDetailContext.Provider value={detail}>
           <FlatList
@@ -219,7 +218,7 @@ export function LiveScreen({ model, voice, attach, received = null, menu, reply,
           </WorkDetailContext.Provider>
         ) : (
           // Outside the list: an inverted list would draw its empty component upside down.
-          <View style={[styles.screen, { paddingTop: chromeInsets.top + space.s, paddingBottom: below }]}>
+          <View style={[styles.screen, { paddingTop: space.s, paddingBottom: below }]}>
             <Empty icon="message-processing-outline" title="Nothing yet" detail="EDITH's live session shows up here as it happens, from the app, Telegram or the terminal." />
           </View>
         )}
@@ -288,10 +287,10 @@ const selectLoadingOlder = (s: LiveState) => s.loadingOlder;
  * so swiping stays in the menu. Only this re-renders when the menu toggles: `children` is the same
  * element, so the list itself doesn't.
  */
-function Transcript({ menu, children }: { menu: Store<boolean>; children: ReactNode }) {
+function Transcript({ menu, top, children }: { menu: Store<boolean>; top: number; children: ReactNode }) {
   const open = useStore(menu, selectOpen);
   return (
-    <View style={styles.screen} importantForAccessibility={open ? 'no-hide-descendants' : 'auto'}>
+    <View style={[styles.screen, styles.clip, { marginTop: top }]} importantForAccessibility={open ? 'no-hide-descendants' : 'auto'}>
       {children}
     </View>
   );
@@ -556,8 +555,8 @@ const SEND_ICON = 20;
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  clip: { overflow: 'hidden' },
   page: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: chat.bg },
-  glow: { position: 'absolute', left: 0, right: 0 },
   list: { paddingHorizontal: space.m, paddingTop: space.s, flexGrow: 1 },
   older: { padding: space.m },
   composerSlot: { position: 'absolute', left: 0, right: 0 },

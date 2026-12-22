@@ -11,6 +11,7 @@ import { colors, radius, space, type, useChrome } from '../../core/theme';
 import { Icon } from '../../ui/Icon';
 import { Squish } from '../../ui/motion';
 import { Surface } from '../../ui/Surface';
+import { Silk } from '../../ui/Silk';
 import { ToolCard } from '../../ui/ToolCard';
 import { toast } from '../../ui/toast';
 import { greeting, homeTools, OWNER, QUICK_ASKS } from './home';
@@ -49,7 +50,10 @@ export function HomeScreen({ model, actions }: { model: SessionsModel; actions: 
   }, [creating, model, actions]);
 
   return (
-    // The header over Home is clear: the list scrolls in a frame under it, never behind its buttons.
+    <View style={styles.flex}>
+    {/* The silk curtain from the very top, behind the clear header (ui/Silk). */}
+    <Silk />
+    {/* The header over Home is clear: the list scrolls in a frame under it, never behind its buttons. */}
     <View style={[styles.screen, { marginTop: chromeInsets.top }]}>
       <ScrollView
         contentContainerStyle={[styles.content, { paddingBottom: chromeInsets.bottom + ASK + space.xl * 2 }]}
@@ -108,6 +112,7 @@ export function HomeScreen({ model, actions }: { model: SessionsModel; actions: 
           </Pressable>
         </Surface>
       </View>
+    </View>
     </View>
   );
 }

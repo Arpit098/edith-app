@@ -12,7 +12,6 @@ import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
 import { useStore } from '../../core/store';
 import { chat, colors, space, type } from '../../core/theme';
-import { Curtain } from '../../ui/Curtain';
 import { DotOrb } from '../../ui/DotOrb';
 import { Gradient } from '../../ui/Gradient';
 import { Icon } from '../../ui/Icon';
@@ -47,7 +46,6 @@ export const VoiceScreen = memo(function VoiceScreen({ voice, onDone }: { voice:
   return (
     <Modal visible={open} animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={writing ? () => {} : discard}>
       <View style={[styles.page, { paddingTop: insets.top + space.l, paddingBottom: insets.bottom + space.xl }]} testID="voice-screen">
-        <Curtain style={styles.curtain} />
         <View style={styles.head}>
           <Text style={styles.brand}>EDITH</Text>
           <Text style={styles.sub}>{writing ? 'Writing it down' : autoSend ? 'Sends when you finish' : 'Goes in the box when you finish'}</Text>
@@ -88,7 +86,6 @@ export const VoiceScreen = memo(function VoiceScreen({ voice, onDone }: { voice:
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: chat.bg, paddingHorizontal: space.xl },
-  curtain: { top: 0, height: 260, opacity: 0.55 },
   head: { alignItems: 'center', gap: 2 },
   brand: { color: colors.text, fontSize: type.size.title, fontWeight: '700', letterSpacing: 1 },
   sub: { color: colors.textDim, fontSize: type.size.small },

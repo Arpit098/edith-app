@@ -78,7 +78,7 @@ function Popup({ top }: PanelProps) {
 
 const liveSession: FeatureModule = {
   id: 'live-session',
-  screens: [{ name: 'live', title: 'Live', component: Screen, tab: true, icon: 'message-text-outline' }],
+  screens: [{ name: 'live', title: 'Live', clearHeader: true, component: Screen, tab: true, icon: 'message-text-outline' }],
   settings: [
     { title: 'Voice input', component: Settings, group: 'voice', icon: 'microphone-outline', order: 10, summary: useVoiceSummary },
     { title: 'Chat', component: Chat, group: 'app', icon: 'message-cog-outline', order: 8, summary: useChatSummary },
