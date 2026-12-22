@@ -122,3 +122,11 @@ export const orb = {
   gloss: 'rgba(255, 255, 255, 0.9)', // the glossy highlight
   glow: 'rgba(124, 174, 220, 0.55)', // the outer glow, fading out
 } as const;
+
+/** Two '#rrggbb' colours mixed: t = 0 gives `a`, 1 gives `b` (the voice orb's dots). */
+export function mixHex(a: string, b: string, t: number): string {
+  const [ar, ag, ab] = rgbaOf(a);
+  const [br, bg, bb] = rgbaOf(b);
+  const hex = (x: number, y: number) => Math.round((x + (y - x) * t) * 255).toString(16).padStart(2, '0');
+  return `#${hex(ar!, br!)}${hex(ag!, bg!)}${hex(ab!, bb!)}`;
+}

@@ -24,6 +24,7 @@ import { AttachmentBar } from './AttachmentBar';
 import { CLOSE_LABEL, ComposerMenu, MENU_LABEL } from './ComposerMenu';
 import type { AttachmentsModel, DraftsState } from './attachments';
 import { VoiceBar } from './VoiceBar';
+import { VoiceScreen } from './VoiceScreen';
 import type { VoiceModel, VoiceState } from './voice';
 
 const selectItems = (s: LiveState) => s.items;
@@ -446,6 +447,7 @@ const Composer = memo(function Composer({ model, voice, attach, menu, reply, foc
   const extras = (!!voiceError && !talking) || drafts.length > 0 || !!attachError || picking || !!quote;
   return (
     <View style={styles.composer}>
+      <VoiceScreen voice={voice} onDone={stopTalking} />
       {extras ? (
         <Surface level="card" radius={radius.l} style={styles.extras}>
           {quote ? <ReplyBar quote={quote} onCancel={cancelReply} /> : null}
